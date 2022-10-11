@@ -576,8 +576,8 @@ mod app {
                             // Enqueue short test
                             issi.short_circuit_detect_setup().unwrap();
                             *led_test = LedTest::ShortQuery;
-                            led_test::spawn_after(2000_u32.micros()).unwrap();
-                            //led_test::spawn_after(800_u32.micros()).unwrap();
+                            //led_test::spawn_after(2000_u32.micros()).unwrap();
+                            led_test::spawn_after(800_u32.micros()).unwrap();
 
                             hidio_intf
                                 .mut_interface()
@@ -588,8 +588,8 @@ mod app {
                             // Enqueue open test
                             issi.open_circuit_detect_setup().unwrap();
                             *led_test = LedTest::OpenQuery;
-                            led_test::spawn_after(2000_u32.micros()).unwrap();
-                            //led_test::spawn_after(800_u32.micros()).unwrap();
+                            //led_test::spawn_after(2000_u32.micros()).unwrap();
+                            led_test::spawn_after(800_u32.micros()).unwrap();
 
                             hidio_intf
                                 .mut_interface()

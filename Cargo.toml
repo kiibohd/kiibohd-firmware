@@ -3,6 +3,7 @@ members = [
     "common/xtask",
     "hexgears/gemini",
     "inputclub/keyboards/keystone/tkl",
+    "inputclub/keyboards/keystone/ledtest",
 ]
 
 [patch.crates-io]
