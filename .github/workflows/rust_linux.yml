@@ -41,21 +41,12 @@ jobs:
           components: llvm-tools-preview
           target: thumbv7em-none-eabi
           override: true
-      - uses: actions-rs/install@v0.1
-        with:
-          crate: cargo-make
-          version: latest
-          use-tool-cache: true
-      - uses: actions-rs/install@v0.1
-        with:
-          crate: cargo-binutils
-          version: latest
-          use-tool-cache: true
-      - uses: actions-rs/install@v0.1
-        with:
-          crate: flip-link
-          version: latest
-          use-tool-cache: true
+      - name: cargo-binstall
+        run: |
+          mkdir -p ~/.cargo/bin
+          wget https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-x86_64-unknown-linux-musl.tgz
+          tar xf cargo-binstall*.tgz -C ~/.cargo/bin
+      - run: cargo binstall --no-confirm cargo-make cargo-binutils flip-link
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -77,15 +68,14 @@ jobs:
           toolchain: nightly
           components: rustfmt
           override: true
-      - uses: actions-rs/install@v0.1
-        with:
-          crate: cargo-make
-          version: latest
-          use-tool-cache: true
-      - uses: actions-rs/cargo@v1
-        with:
-          command: make
-          args: fmt-check
+      - name: cargo-binstall
+        run: |
+          mkdir -p ~/.cargo/bin
+          wget https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-x86_64-unknown-linux-musl.tgz
+          tar xf cargo-binstall*.tgz -C ~/.cargo/bin
+      - run: cargo binstall --no-confirm cargo-make
+      - name: Cargo Make fmt-check
+        run: cargo make fmt-check
 
   clippy:
     name: Clippy
@@ -100,12 +90,11 @@ jobs:
           components: clippy
           target: thumbv7em-none-eabi
           override: true
-      - uses: actions-rs/install@v0.1
-        with:
-          crate: cargo-make
-          version: latest
-          use-tool-cache: true
-      - uses: actions-rs/cargo@v1
-        with:
-          command: make
-          args: clippy
+      - name: cargo-binstall
+        run: |
+          mkdir -p ~/.cargo/bin
+          wget https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-x86_64-unknown-linux-musl.tgz
+          tar xf cargo-binstall*.tgz -C ~/.cargo/bin
+      - run: cargo binstall --no-confirm cargo-make
+      - name: Cargo Make Clippy
+        run: cargo make clippy
