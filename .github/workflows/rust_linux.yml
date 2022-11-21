@@ -25,10 +25,8 @@ jobs:
           wget https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-x86_64-unknown-linux-musl.tgz
           tar xf cargo-binstall*.tgz -C ~/.cargo/bin
       - run: cargo binstall --no-confirm cargo-make
-      - uses: actions-rs/cargo@v1
-        with:
-          command: make
-          args: check
+      - name: Cargo Make Check
+        run: cargo make check
 
   build:
     name: Build
