@@ -94,6 +94,7 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
 
 /// ADC Interrupt
 /// Returns the current strobe index, this will wrap-around to 0 after the last strobe
+#[allow(clippy::too_many_arguments)]
 pub fn adc_irq<
     const CSIZE: usize,
     const RSIZE: usize,
@@ -104,20 +105,23 @@ pub fn adc_irq<
     hidio_intf: &mut HidioCommandInterface,
     layer_state: &mut LayerState,
     manu_test_data: &mut heapless::Vec<u8, { kiibohd_hid_io::MESSAGE_LEN - 4 }>,
+    manu_test_strobe_skip: &mut u8,
     matrix: &mut HallMatrix<CSIZE, MSIZE>,
     strobe_cycle: &mut u32,
     switch_remap: &[u8],
 ) -> usize {
-    // Determine if we should collect manufacturing data
-    // There is too much data to send after every scan cycle (overwhelms HID-IO and USB)
-    let collect_manu_test = *strobe_cycle % 25 == 0;
-
     // Retrieve DMA buffer
     let (buf, adc) = adc_pdc.take().unwrap().wait();
     //defmt::trace!("DMA BUF: {}", buf);
 
     // Current strobe
     let strobe = matrix.strobe();
+
+    // Determine if we should collect manufacturing data
+    // There is too much data to send after every scan cycle (overwhelms HID-IO and USB)
+    // Initially this usually starts around ever 2 cycles, but will automatically increase based on
+    // HID-IO and USB HID buffer load.
+    let collect_manu_test = *strobe_cycle % *manu_test_strobe_skip as u32 == 0 && (hidio_intf.interface().manufacturing_config.hall_level_check_strobes & (1 << strobe) > 0);
 
     // Manufacturing test data
     // Used to accumulate ADC data for manufacturing tests
@@ -178,7 +182,7 @@ pub fn adc_irq<
 
                         // Enqueue KLL trigger event
                         let ret = layer_state.process_trigger::<MAX_LAYER_LOOKUP_SIZE>(event);
-                        assert!(ret.is_ok(), "Failed to enqueue: {:?} - {:?}", event, ret);
+                        assert!(ret.is_ok(), "Failed to enqueue: {event:?} - {ret:?}");
 
                         /* TODO - Logs too noisy currently
                         // Enqueue HID-IO trigger event
@@ -222,7 +226,8 @@ pub fn adc_irq<
                     })
                     .is_err()
             {
-                defmt::warn!("Buffer full, failed to send hall level check data");
+                *manu_test_strobe_skip += 1;
+                defmt::warn!("Buffer full, failed to send hall level check data, incrementing strobe skip to {}", manu_test_strobe_skip);
             }
 
             // Clear manufacturing test data

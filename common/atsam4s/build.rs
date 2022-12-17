@@ -17,6 +17,6 @@ fn main() {
         "HIDIO_FIRMWARE_NAME",
     ];
     for var in env_vars {
-        println!("cargo:rerun-if-env-changed={}", var);
+        println!("cargo:rerun-if-env-changed={var}");
     }
 }

@@ -80,6 +80,7 @@ mod app {
         kbd_led_consumer: Consumer<'static, kiibohd_usb::LedState, KBD_LED_QUEUE_SIZE>,
         kbd_producer: Producer<'static, kiibohd_usb::KeyState, KBD_QUEUE_SIZE>,
         manu_test_data: heapless::Vec<u8, { kiibohd_hid_io::MESSAGE_LEN - 4 }>,
+        manu_test_strobe_skip: u8,
         mouse_producer: Producer<'static, kiibohd_usb::MouseState, MOUSE_QUEUE_SIZE>,
         rtt: kiibohd_atsam4s::RealTimeTimer,
         strobe_cycle: u32,
@@ -242,6 +243,7 @@ mod app {
                 kbd_led_consumer,
                 kbd_producer,
                 manu_test_data,
+                manu_test_strobe_skip: 4,
                 mouse_producer,
                 rtt,
                 strobe_cycle: 0,
@@ -423,6 +425,7 @@ mod app {
     /// ADC Interrupt
     #[task(priority = 14, binds = ADC, local = [
         manu_test_data,
+        manu_test_strobe_skip,
         strobe_cycle,
     ], shared = [
         adc,
@@ -436,6 +439,7 @@ mod app {
         let hidio_intf = cx.shared.hidio_intf;
         let layer_state = cx.shared.layer_state;
         let manu_test_data = cx.local.manu_test_data;
+        let manu_test_strobe_skip = cx.local.manu_test_strobe_skip;
         let matrix = cx.shared.matrix;
 
         (adc, hidio_intf, layer_state, matrix).lock(|adc_pdc, hidio_intf, layer_state, matrix| {
@@ -444,6 +448,7 @@ mod app {
                 hidio_intf,
                 layer_state,
                 manu_test_data,
+                manu_test_strobe_skip,
                 matrix,
                 cx.local.strobe_cycle,
                 SWITCH_REMAP,

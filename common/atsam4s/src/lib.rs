@@ -385,7 +385,7 @@ pub fn macro_process_led_events_task(
 
         // Enqueue KLL trigger event
         let ret = layer_state.process_trigger::<MAX_LAYER_LOOKUP_SIZE>(event);
-        debug_assert!(ret.is_ok(), "Failed to enqueue: {:?} - {:?}", event, ret);
+        debug_assert!(ret.is_ok(), "Failed to enqueue: {event:?} - {ret:?}");
 
         // Enqueue HID-IO trigger event
         if let Err(err) = hidio_intf.process_event(hidio_event) {

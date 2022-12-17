@@ -24,7 +24,7 @@ fn main() {
     let linker_file = &PathBuf::from(env::var_os("TOP_LEVEL").unwrap())
         .join(env::var_os("LINKER_SCRIPT").unwrap());
     let memory_x = std::fs::read_to_string(linker_file)
-        .unwrap_or_else(|_| panic!("Unable to read file: {:?}", linker_file));
+        .unwrap_or_else(|_| panic!("Unable to read file: {linker_file:?}"));
     let out = &PathBuf::from(env::var_os("OUT_DIR").unwrap());
     File::create(out.join("memory.x"))
         .unwrap()
@@ -45,22 +45,16 @@ fn main() {
     let hidio_device_vendor = env::var("HIDIO_DEVICE_VENDOR").unwrap();
     let hidio_firmware_name = env::var("HIDIO_FIRMWARE_NAME").unwrap();
 
-    println!("cargo:rustc-env=BOOT_VID={}", bvid_rslt);
-    println!("cargo:rustc-env=BOOT_PID={}", bpid_rslt);
-    println!("cargo:rustc-env=VID={}", vid_rslt);
-    println!("cargo:rustc-env=PID={}", pid_rslt);
-    println!("cargo:rustc-env=USB_MANUFACTURER={}", usb_manufacturer);
-    println!("cargo:rustc-env=USB_PRODUCT={}", usb_product);
-    println!("cargo:rustc-env=USB_SERIAL_CHIP={}", usb_serial_chip);
-    println!("cargo:rustc-env=HIDIO_DEVICE_NAME={}", hidio_device_name);
-    println!(
-        "cargo:rustc-env=HIDIO_DEVICE_VENDOR={}",
-        hidio_device_vendor
-    );
-    println!(
-        "cargo:rustc-env=HIDIO_FIRMWARE_NAME={}",
-        hidio_firmware_name
-    );
+    println!("cargo:rustc-env=BOOT_VID={bvid_rslt}");
+    println!("cargo:rustc-env=BOOT_PID={bpid_rslt}");
+    println!("cargo:rustc-env=VID={vid_rslt}");
+    println!("cargo:rustc-env=PID={pid_rslt}");
+    println!("cargo:rustc-env=USB_MANUFACTURER={usb_manufacturer}");
+    println!("cargo:rustc-env=USB_PRODUCT={usb_product}");
+    println!("cargo:rustc-env=USB_SERIAL_CHIP={usb_serial_chip}");
+    println!("cargo:rustc-env=HIDIO_DEVICE_NAME={hidio_device_name}");
+    println!("cargo:rustc-env=HIDIO_DEVICE_VENDOR={hidio_device_vendor}");
+    println!("cargo:rustc-env=HIDIO_FIRMWARE_NAME={hidio_firmware_name}");
 
     // Generate vergen info
     let mut config = vergen::Config::default();
@@ -87,7 +81,7 @@ fn main() {
             for layer_file in layer.split(',') {
                 let file = PathBuf::from(layer_file);
                 // Make sure the file exists
-                assert!(file.is_file(), "{:?} does not exist", file);
+                assert!(file.is_file(), "{file:?} does not exist");
                 filestore.load_file(&file);
                 println!("cargo:rerun-if-changed={}", file.as_path().display());
                 if i == 0 {

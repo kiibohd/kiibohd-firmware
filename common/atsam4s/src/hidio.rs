@@ -24,6 +24,9 @@ pub struct ManufacturingConfig {
     pub hall_pass_fail_test: bool,
     /// Hall Effect level check
     pub hall_level_check: bool,
+    /// Bitwise toggle for hall effect strobes for hall_level_check
+    /// bit 0 = column 1 (strobe 0)
+    pub hall_level_check_strobes: u32,
 }
 
 #[derive(defmt::Format)]
@@ -51,7 +54,7 @@ impl<const H: usize> HidioInterface<H> {
     pub fn new(chip: &ChipId, serial: Option<String<126>>, firmware_version: &'static str) -> Self {
         let mcu = if let Some(model) = chip.model() {
             let mut mcu: String<12> = String::new();
-            if write!(mcu, "{:?}", model).is_ok() {
+            if write!(mcu, "{model:?}").is_ok() {
                 Some(mcu)
             } else {
                 None
@@ -67,6 +70,7 @@ impl<const H: usize> HidioInterface<H> {
             led_open_test: false,
             hall_pass_fail_test: false,
             hall_level_check: false,
+            hall_level_check_strobes: 0xFFFF_FFFF, // Default to all strobes enabled
         };
 
         // Default to all controls disabled
@@ -234,6 +238,34 @@ impl<const H: usize> KiibohdCommandInterface<H> for HidioInterface<H> {
                     // Sends data using h0051
                     h0050::args::HallEffectSensorTest::LevelCheckToggle => {
                         self.manufacturing_config.hall_level_check = true;
+                        Ok(h0050::Ack {})
+                    }
+                    // Selectively Toggle Hall Effect Sensor Columnts (strobes)
+                    h0050::args::HallEffectSensorTest::LevelCheckColumn1Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn2Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn3Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn4Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn5Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn6Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn7Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn8Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn9Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn10Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn11Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn12Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn13Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn14Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn15Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn16Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn17Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn18Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn19Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn20Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn21Toggle
+                    | h0050::args::HallEffectSensorTest::LevelCheckColumn22Toggle => {
+                        let bit_toggle =
+                            unsafe { data.argument.hall_effect_sensor_test as u16 } - 0x0010;
+                        self.manufacturing_config.hall_level_check_strobes ^= 1 << bit_toggle;
                         Ok(h0050::Ack {})
                     }
                 }
