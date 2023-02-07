@@ -8,7 +8,8 @@ members = [
     "inputclub/keyboards/kira",
 ]
 
-#[patch.crates-io]
+[patch.crates-io]
+atsam4-hal = { path = "../atsam4-hal" }
 #kll-core = { path = "../kiibohd-core/kll-core" }
 #kll-hid = { path = "../kiibohd-core/kll-hid" }
 #kiibohd-keyscanning = { path = "../kiibohd-core/kiibohd-keyscanning" }

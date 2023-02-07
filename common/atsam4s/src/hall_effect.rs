@@ -1,4 +1,4 @@
-// Copyright 2021-2022 Jacob Alexander
+// Copyright 2021-2023 Jacob Alexander
 //
 // Licensed under the Apache License, Version 2.0, <LICENSE-APACHE or
 // http://apache.org/licenses/LICENSE-2.0> or the MIT license <LICENSE-MIT or
@@ -10,14 +10,14 @@ use crate::*;
 pub use kiibohd_hall_effect_keyscanning;
 
 use hal::{
-    adc::{Adc, AdcPayload, Continuous, SingleEndedGain},
+    adc::{Adc, AdcPayload, SingleSequence, SingleEndedGain},
     pdc::{ReadDmaPaused, RxDma, Transfer, W},
 };
 
 // ----- Types -----
 
 pub type AdcTransfer<const ADC_BUF_SIZE: usize> =
-    Transfer<W, &'static mut [u16; ADC_BUF_SIZE], RxDma<AdcPayload<Continuous>>>;
+    Transfer<W, &'static mut [u16; ADC_BUF_SIZE], RxDma<AdcPayload<SingleSequence>>>;
 pub type HallMatrix<const CSIZE: usize, const MSIZE: usize> =
     kiibohd_hall_effect_keyscanning::Matrix<PioX<Output<PushPull>>, CSIZE, MSIZE, INVERT_STROBE>;
 
@@ -38,7 +38,7 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
     sense6: &mut Pa22<ExFn>,
     tc0_chs: &mut TimerCounterChannels,
 ) -> (
-    hal::adc::AdcDma<hal::adc::Continuous>,
+    hal::adc::AdcDma<hal::adc::SingleSequence>,
     HallMatrix<CSIZE, MSIZE>,
 ) {
     // Setup hall effect matrix
@@ -48,7 +48,8 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
 
     // Setup ADC for hall effect matrix
     defmt::trace!("ADC initialization");
-    let gain = SingleEndedGain::Gain4x;
+    let gain = SingleEndedGain::Gain2x;
+    //let gain = SingleEndedGain::Gain4x;
     let offset = true;
     let mut adc = Adc::new(adc, adc_clock);
 
@@ -76,7 +77,7 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
     adc.enable_tags();
     adc.autocalibration(true);
     adc.enable_rxbuff_interrupt();
-    let adc = adc.with_continuous_pdc();
+    let adc = adc.with_pdc();
 
     // Keyscanning Timer
     let tcc0 = &mut tc0_chs.ch0;
@@ -86,6 +87,27 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
     tcc0.enable_interrupt();
 
     (adc, matrix)
+}
+
+/// Configures ADC to be optimized for Input Club Silo switches
+/// Will not work if magnets are not with a specific strength range
+/// Adds at least 10x more range compared to test_mode()
+pub fn optimized_mode() {
+    defmt::info!("ADC optimized mode");
+
+    // TODO
+    // Gain
+    // Transfer time
+    // Tracking time
+    // Settling time
+    // TODO
+}
+
+/// Non-optimized ADC mode used to run manufacturing tests.
+/// Can be used to diagnose switch and sensor faults.
+/// Significantly reduces sensitivity.
+pub fn test_mode() {
+    defmt::warn!("ADC test mode");
 }
 
 // ----- Software Interrupt Tasks -----
@@ -124,27 +146,32 @@ pub fn adc_irq<
     if collect_manu_test {
         manu_test_data.push(strobe as u8).unwrap(); // Current strobe in buffer
         manu_test_data.push(RSIZE as u8).unwrap(); // Size of buffer
+        // Extend the array for 6 (RSIZE) samples (each row)
+        // Each sample is u16 so this needs to be converted to be split
+        // This is necessary as samples may arrive out of order
+        // Use a value larger than 12-bits to indicate we didn't get a sample
+        manu_test_data.resize(manu_test_data.len() + RSIZE * 2, 0xFF).unwrap();
     }
 
     // Process retrieved ADC buffer
     // Loop through buffer. The buffer may have multiple buffers for each key.
-    // For example, 13 entries + 6 rows, column 1:
+    // For example, 12 entries + 6 rows, column 1:
     //  Col Row Channel Sample: Entry
-    //    1   5       9      0  N/A (ignored, previous column reading)
-    //    1   0       0      1  6 * 1 + 1 = 7
-    //    1   1       1      2  6 * 1 + 2 = 8
-    //    1   2       2      3  6 * 1 + 3 = 9
-    //    1   3       3      4  6 * 1 + 4 = 10
-    //    1   4       8      5  6 * 1 + 5 = 11
-    //    1   5       9      6  6 * 1 + 0 = 6
-    //    1   0       0      7  6 * 1 + 1 = 7
-    //    1   1       1      8  6 * 1 + 2 = 8
-    //    1   2       2      9  6 * 1 + 3 = 9
-    //    1   3       3     10  6 * 1 + 4 = 10
-    //    1   4       8     11  6 * 1 + 5 = 11
+    //  <first sample is skipped>
+    //    1   0       0      1  6 * 1 + 0 = 6
+    //    1   1       1      2  6 * 1 + 1 = 7
+    //    1   2       2      3  6 * 1 + 2 = 8
+    //    1   3       3      4  6 * 1 + 3 = 9
+    //    1   4       8      5  6 * 1 + 4 = 10
+    //    1   5       9      6  6 * 1 + 5 = 11
+    //    1   0       0      7  6 * 1 + 0 = 6
+    //    1   1       1      8  6 * 1 + 1 = 7
+    //    1   2       2      9  6 * 1 + 2 = 8
+    //    1   3       3     10  6 * 1 + 3 = 9
+    //    1   4       8     11  6 * 1 + 4 = 10
     //    1   5       9     12  6 * 1 + 5 = 11
     for (i, sample) in buf.iter().enumerate() {
-        // Ignore the first sample in the column (as it's data from the previous column)
+        // Skip first sample as it may be from the previous strobe
         if i == 0 {
             continue;
         }
@@ -168,9 +195,10 @@ pub fn adc_irq<
                 if let Some(sense) = val {
                     // Store data for manufacturing test results
                     if collect_manu_test {
-                        manu_test_data
-                            .extend_from_slice(&sense.raw.to_le_bytes())
-                            .unwrap();
+                        let data_pos = manu_test_data.len() - RSIZE * 2;
+                        for (i, byte) in sense.raw.to_le_bytes().iter().enumerate() {
+                            manu_test_data[data_pos + i + row * 2] = *byte;
+                        }
                     }
 
                     for event in sense.trigger_event(switch_remap[index] as usize, false) {
