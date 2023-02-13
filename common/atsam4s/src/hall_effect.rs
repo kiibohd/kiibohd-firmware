@@ -10,7 +10,7 @@ use crate::*;
 pub use kiibohd_hall_effect_keyscanning;
 
 use hal::{
-    adc::{Adc, AdcPayload, SingleSequence, SingleEndedGain},
+    adc::{Adc, AdcPayload, SettlingTime, SingleSequence, SingleEndedGain, StartupTime, TrackingTime, TransferTime},
     pdc::{ReadDmaPaused, RxDma, Transfer, W},
 };
 
@@ -48,10 +48,10 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
 
     // Setup ADC for hall effect matrix
     defmt::trace!("ADC initialization");
-    let gain = SingleEndedGain::Gain2x;
-    //let gain = SingleEndedGain::Gain4x;
-    let offset = true;
-    let mut adc = Adc::new(adc, adc_clock);
+    let adc = Adc::new(adc, adc_clock);
+
+    // Enable optimized mode by default
+    let mut adc = optimized_mode(adc, sense1, sense2, sense3, sense4, sense5, sense6);
 
     adc.enable_channel(sense1);
     adc.enable_channel(sense2);
@@ -60,22 +60,7 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
     adc.enable_channel(sense5);
     adc.enable_channel(sense6);
 
-    adc.gain(sense1, gain);
-    adc.gain(sense2, gain);
-    adc.gain(sense3, gain);
-    adc.gain(sense4, gain);
-    adc.gain(sense5, gain);
-    adc.gain(sense6, gain);
-
-    adc.offset(sense1, offset);
-    adc.offset(sense2, offset);
-    adc.offset(sense3, offset);
-    adc.offset(sense4, offset);
-    adc.offset(sense5, offset);
-    adc.offset(sense6, offset);
-
     adc.enable_tags();
-    adc.autocalibration(true);
     adc.enable_rxbuff_interrupt();
     let adc = adc.with_pdc();
 
@@ -92,22 +77,108 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
 /// Configures ADC to be optimized for Input Club Silo switches
 /// Will not work if magnets are not with a specific strength range
 /// Adds at least 10x more range compared to test_mode()
-pub fn optimized_mode() {
+pub fn optimized_mode(mut adc: hal::adc::Adc,
+    sense1: &mut Pa17<ExFn>,
+    sense2: &mut Pa18<ExFn>,
+    sense3: &mut Pa19<ExFn>,
+    sense4: &mut Pa20<ExFn>,
+    sense5: &mut Pa21<ExFn>,
+    sense6: &mut Pa22<ExFn>,
+
+    ) -> hal::adc::Adc {
     defmt::info!("ADC optimized mode");
 
-    // TODO
-    // Gain
+    // Prescaler
+    // NOTE: This affects the period of all timing settings
+    adc.prescaler(7); // ~8-9 MHz from 120 MHz
+
+    // Startup time
+    adc.startup_time(StartupTime::Sut80);
+
     // Transfer time
+    adc.transfer_time(TransferTime::Tt7);
+
     // Tracking time
+    adc.tracking_time(TrackingTime::Tt16);
+
     // Settling time
-    // TODO
+    adc.settling_time(SettlingTime::Ast17);
+
+    // Gain
+    let gain = SingleEndedGain::Gain4x;
+    adc.gain(sense1, gain);
+    adc.gain(sense2, gain);
+    adc.gain(sense3, gain);
+    adc.gain(sense4, gain);
+    adc.gain(sense5, gain);
+    adc.gain(sense6, gain);
+
+    // Offset
+    let offset = true;
+    adc.offset(sense1, offset);
+    adc.offset(sense2, offset);
+    adc.offset(sense3, offset);
+    adc.offset(sense4, offset);
+    adc.offset(sense5, offset);
+    adc.offset(sense6, offset);
+
+    // Autocalibration is needed after gain/offset setting changes
+    adc.autocalibration(true);
+
+    adc
 }
 
 /// Non-optimized ADC mode used to run manufacturing tests.
 /// Can be used to diagnose switch and sensor faults.
 /// Significantly reduces sensitivity.
-pub fn test_mode() {
+pub fn test_mode(mut adc: hal::adc::Adc,
+    sense1: &mut Pa17<ExFn>,
+    sense2: &mut Pa18<ExFn>,
+    sense3: &mut Pa19<ExFn>,
+    sense4: &mut Pa20<ExFn>,
+    sense5: &mut Pa21<ExFn>,
+    sense6: &mut Pa22<ExFn>,
+    ) -> hal::adc::Adc {
     defmt::warn!("ADC test mode");
+
+    // Prescaler
+    // NOTE: This affects the period of all timing settings
+    adc.prescaler(10); // 6 MHz from 120 MHz
+
+    // Startup time
+    adc.startup_time(StartupTime::Sut80);
+
+    // Transfer time
+    adc.transfer_time(TransferTime::Tt11);
+
+    // Tracking time
+    adc.tracking_time(TrackingTime::Tt16);
+
+    // Settling time
+    adc.settling_time(SettlingTime::Ast17);
+
+    // Gain
+    let gain = SingleEndedGain::Gain2x;
+    adc.gain(sense1, gain);
+    adc.gain(sense2, gain);
+    adc.gain(sense3, gain);
+    adc.gain(sense4, gain);
+    adc.gain(sense5, gain);
+    adc.gain(sense6, gain);
+
+    // Offset
+    let offset = true;
+    adc.offset(sense1, offset);
+    adc.offset(sense2, offset);
+    adc.offset(sense3, offset);
+    adc.offset(sense4, offset);
+    adc.offset(sense5, offset);
+    adc.offset(sense6, offset);
+
+    // Autocalibration is needed after gain/offset setting changes
+    adc.autocalibration(true);
+
+    adc
 }
 
 // ----- Software Interrupt Tasks -----
