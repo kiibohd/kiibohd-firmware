@@ -48,10 +48,7 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
 
     // Setup ADC for hall effect matrix
     defmt::trace!("ADC initialization");
-    let adc = Adc::new(adc, adc_clock);
-
-    // Enable optimized mode by default
-    let mut adc = optimized_mode(adc, sense1, sense2, sense3, sense4, sense5, sense6);
+    let mut adc = Adc::new(adc, adc_clock);
 
     adc.enable_channel(sense1);
     adc.enable_channel(sense2);
@@ -59,6 +56,9 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
     adc.enable_channel(sense4);
     adc.enable_channel(sense5);
     adc.enable_channel(sense6);
+
+    // Enable optimized mode by default
+    let mut adc = optimized_mode(adc, sense1, sense2, sense3, sense4, sense5, sense6);
 
     adc.enable_tags();
     adc.enable_rxbuff_interrupt();
