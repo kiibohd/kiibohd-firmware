@@ -205,12 +205,15 @@ pub fn adc_irq<
     // There is too much data to send after every scan cycle (overwhelms HID-IO and USB)
     let collect_manu_test = *strobe_cycle % 25 == 0;
 
-    // Retrieve DMA buffer
-    let (buf, adc) = adc_pdc.take().unwrap().wait();
-    //defmt::trace!("DMA BUF: {}", buf);
-
     // Current strobe
     let strobe = matrix.strobe();
+
+    // Retrieve DMA buffer if ready
+    if !adc_pdc.as_ref().unwrap().is_done() {
+        return strobe;
+    }
+    let (buf, adc) = adc_pdc.take().unwrap().wait();
+    //defmt::trace!("DMA BUF: {}", buf);
 
     // Manufacturing test data
     // Used to accumulate ADC data for manufacturing tests
