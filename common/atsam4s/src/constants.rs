@@ -39,6 +39,8 @@ pub const TX_BUF: usize = 8;
 
 pub const ADC_SAMPLES: usize = 2; // Number of samples per key per strobe
                                   // for the previous strobe's last sample)
+pub const MAX_DEVIATION: usize = 32; // Maximum deviation between samples taken with a buffer
+                                     // Used to reject outlier samples affected by noise
 pub const INVERT_STROBE: bool = true; // P-Mosfets need to be inverted
 pub const ISSI_DRIVER_CHANNELS: usize = 198;
 pub const ISSI_DRIVER_CHIPS: usize = 2;

@@ -10,7 +10,10 @@ use crate::*;
 pub use kiibohd_hall_effect_keyscanning;
 
 use hal::{
-    adc::{Adc, AdcPayload, SettlingTime, SingleSequence, SingleEndedGain, StartupTime, TrackingTime, TransferTime},
+    adc::{
+        ch, Adc, AdcPayload, SettlingTime, SingleEndedGain, SingleSequence, StartupTime,
+        TrackingTime, TransferTime,
+    },
     pdc::{ReadDmaPaused, RxDma, Transfer, W},
 };
 
@@ -22,6 +25,10 @@ pub type HallMatrix<const CSIZE: usize, const MSIZE: usize> =
     kiibohd_hall_effect_keyscanning::Matrix<PioX<Output<PushPull>>, CSIZE, MSIZE, INVERT_STROBE>;
 
 // ----- Initialization Functions -----
+
+static mut AVERAGE: [u16; 6] = [0; 6];
+static mut TOTAL: u32 = 0;
+static mut GOOD: u32 = 0;
 
 /// Initialize Hall Effect Matrix
 /// Sets up ADC and GPIO pins
@@ -56,6 +63,16 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
     adc.enable_channel(sense4);
     adc.enable_channel(sense5);
     adc.enable_channel(sense6);
+    /*
+    adc.enable_channel_id(4);
+    adc.enable_channel_id(5);
+    adc.enable_channel_id(6);
+    adc.enable_channel_id(7);
+    */
+
+    //adc.sequence(&mut [0, 1, 2, 3, 8, 9]);
+    //adc.sequence(&mut [4, 5, 6, 7, 8, 9]);
+    //adc.enable_sequencing();
 
     // Enable optimized mode by default
     let mut adc = optimized_mode(adc, sense1, sense2, sense3, sense4, sense5, sense6);
@@ -67,7 +84,10 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
     // Keyscanning Timer
     let tcc0 = &mut tc0_chs.ch0;
     tcc0.clock_input(TCC0_DIV);
-    tcc0.start(200_u32.micros());
+    tcc0.start(250_u32.micros()); // Ok, some touches of bumps
+    //tcc0.start(260_u32.micros()); // Better, but still some bumps
+    //tcc0.start(300_u32.micros());
+    //tcc0.start(2000_u32.micros());
     defmt::trace!("TCC0 started - Keyscanning");
     tcc0.enable_interrupt();
 
@@ -77,15 +97,15 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
 /// Configures ADC to be optimized for Input Club Silo switches
 /// Will not work if magnets are not with a specific strength range
 /// Adds at least 10x more range compared to test_mode()
-pub fn optimized_mode(mut adc: hal::adc::Adc,
+pub fn optimized_mode(
+    mut adc: hal::adc::Adc,
     sense1: &mut Pa17<ExFn>,
     sense2: &mut Pa18<ExFn>,
     sense3: &mut Pa19<ExFn>,
     sense4: &mut Pa20<ExFn>,
     sense5: &mut Pa21<ExFn>,
     sense6: &mut Pa22<ExFn>,
-
-    ) -> hal::adc::Adc {
+) -> hal::adc::Adc {
     defmt::info!("ADC optimized mode");
 
     // Prescaler
@@ -131,14 +151,15 @@ pub fn optimized_mode(mut adc: hal::adc::Adc,
 /// Non-optimized ADC mode used to run manufacturing tests.
 /// Can be used to diagnose switch and sensor faults.
 /// Significantly reduces sensitivity.
-pub fn test_mode(mut adc: hal::adc::Adc,
+pub fn test_mode(
+    mut adc: hal::adc::Adc,
     sense1: &mut Pa17<ExFn>,
     sense2: &mut Pa18<ExFn>,
     sense3: &mut Pa19<ExFn>,
     sense4: &mut Pa20<ExFn>,
     sense5: &mut Pa21<ExFn>,
     sense6: &mut Pa22<ExFn>,
-    ) -> hal::adc::Adc {
+) -> hal::adc::Adc {
     defmt::warn!("ADC test mode");
 
     // Prescaler
@@ -201,6 +222,8 @@ pub fn adc_irq<
     strobe_cycle: &mut u32,
     switch_remap: &[u8],
 ) -> usize {
+    let mut strobe_index = 0;
+
     // Determine if we should collect manufacturing data
     // There is too much data to send after every scan cycle (overwhelms HID-IO and USB)
     let collect_manu_test = *strobe_cycle % 25 == 0;
@@ -209,43 +232,86 @@ pub fn adc_irq<
     let strobe = matrix.strobe();
 
     // Retrieve DMA buffer if ready
+    // This only happens during the first strobe right after initialization
     if !adc_pdc.as_ref().unwrap().is_done() {
         return strobe;
     }
     let (buf, adc) = adc_pdc.take().unwrap().wait();
-    //defmt::trace!("DMA BUF: {}", buf);
+    //defmt::info!("ADC DMA BUF: {:04} {:04} {:04} {:04} {:04} {:04}", buf[0] & 0xFFF, buf[1] & 0xFFF, buf[2] & 0xFFF, buf[3] & 0xFFF, buf[4] & 0xFFF, buf[5] & 0xFFF);
+    let diffs: [i32; 6] = [
+        buf[0] as i32 - buf[6] as i32,
+        buf[1] as i32 - buf[7] as i32,
+        buf[2] as i32 - buf[8] as i32,
+        buf[3] as i32 - buf[9] as i32,
+        buf[4] as i32 - buf[10] as i32,
+        buf[5] as i32 - buf[11] as i32,
+    ];
+    unsafe {
+        if strobe == 0 {
+            let prev_avg = AVERAGE[0];
+            if diffs[0].abs() < 64 {
+                AVERAGE[0] = ((AVERAGE[0] + buf[0]) / 2 + buf[6]) / 2;
+                GOOD += 1;
+            }
+            TOTAL += 1;
+            /*
+            defmt::info!(
+                "DMA BUF ({}): {:04} {:04} {:04} {}/{}",
+                strobe,
+                buf,
+                diffs,
+                AVERAGE,
+                GOOD,
+                TOTAL
+            );
+            if AVERAGE[0] > 400 && prev_avg < 400 {
+                if buf[0] > 400 && buf[6] > 400 {
+                    defmt::warn!("Probably ok?");
+                } else {
+                    panic!("Probably not ok?");
+                }
+            }
+            */
+            /*
+            if buf[0] > 400 || buf[6] > 400 {
+                panic!("CHECK!");
+            }
+            */
+        }
+    }
 
     // Manufacturing test data
     // Used to accumulate ADC data for manufacturing tests
     if collect_manu_test {
         manu_test_data.push(strobe as u8).unwrap(); // Current strobe in buffer
         manu_test_data.push(RSIZE as u8).unwrap(); // Size of buffer
-        // Extend the array for 6 (RSIZE) samples (each row)
-        // Each sample is u16 so this needs to be converted to be split
-        // This is necessary as samples may arrive out of order
-        // Use a value larger than 12-bits to indicate we didn't get a sample
-        manu_test_data.resize(manu_test_data.len() + RSIZE * 2, 0xFF).unwrap();
+                                                   // Extend the array for 6 (RSIZE) samples (each row)
+                                                   // Each sample is u16 so this needs to be converted to be split
+                                                   // This is necessary as samples may arrive out of order
+                                                   // Use a value larger than 12-bits to indicate we didn't get a sample
+        manu_test_data
+            .resize(manu_test_data.len() + RSIZE * 2, 0xFF)
+            .unwrap();
     }
 
     // Process retrieved ADC buffer
     // Loop through buffer. The buffer may have multiple buffers for each key.
     // For example, 12 entries + 6 rows, column 1:
     //  Col Row Channel Sample: Entry
-    //  <first sample is skipped>
-    //    1   0       0      1  6 * 1 + 0 = 6
-    //    1   1       1      2  6 * 1 + 1 = 7
-    //    1   2       2      3  6 * 1 + 2 = 8
-    //    1   3       3      4  6 * 1 + 3 = 9
-    //    1   4       8      5  6 * 1 + 4 = 10
-    //    1   5       9      6  6 * 1 + 5 = 11
-    //    1   0       0      7  6 * 1 + 0 = 6
-    //    1   1       1      8  6 * 1 + 1 = 7
-    //    1   2       2      9  6 * 1 + 2 = 8
-    //    1   3       3     10  6 * 1 + 3 = 9
-    //    1   4       8     11  6 * 1 + 4 = 10
-    //    1   5       9     12  6 * 1 + 5 = 11
+    //    1   0       0      0  6 * 1 + 0 = 6
+    //    1   1       1      1  6 * 1 + 1 = 7
+    //    1   2       2      2  6 * 1 + 2 = 8
+    //    1   3       3      3  6 * 1 + 3 = 9
+    //    1   4       8      4  6 * 1 + 4 = 10
+    //    1   5       9      5  6 * 1 + 5 = 11
+    //    1   0       0      6  6 * 1 + 0 = 6
+    //    1   1       1      7  6 * 1 + 1 = 7
+    //    1   2       2      8  6 * 1 + 2 = 8
+    //    1   3       3      9  6 * 1 + 3 = 9
+    //    1   4       8     10  6 * 1 + 4 = 10
+    //    1   5       9     11  6 * 1 + 5 = 11
     for (i, sample) in buf.iter().enumerate() {
-        // Skip first sample as it may be from the previous strobe
+        // Ignore first sample
         if i == 0 {
             continue;
         }
@@ -263,10 +329,19 @@ pub fn adc_irq<
         } as usize;
 
         let index = row * CSIZE + strobe;
-        match matrix.record::<ADC_SAMPLES>(index, sample) {
+        match matrix.record::<ADC_SAMPLES, MAX_DEVIATION>(index, sample) {
             Ok(val) => {
                 // If data bucket has accumulated enough samples, pass to the next stage
                 if let Some(sense) = val {
+                    // TODO Print debug info
+                    if index == 0 {
+                        defmt::info!("Key {:02} {:04}", index, sense);
+                    }
+
+                    // Selected strobe/key
+                    // Processed value
+                    //
+
                     // Store data for manufacturing test results
                     if collect_manu_test {
                         let data_pos = manu_test_data.len() - RSIZE * 2;

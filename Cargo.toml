@@ -10,10 +10,11 @@ members = [
 
 [patch.crates-io]
 atsam4-hal = { path = "../atsam4-hal" }
-#kll-core = { path = "../kiibohd-core/kll-core" }
+kll-core = { path = "../kiibohd-core/kll-core" }
 #kll-hid = { path = "../kiibohd-core/kll-hid" }
-#kiibohd-keyscanning = { path = "../kiibohd-core/kiibohd-keyscanning" }
-#kiibohd-hall-effect-keyscanning = { path = "../kiibohd-core/kiibohd-hall-effect-keyscanning" }
+kiibohd-keyscanning = { path = "../kiibohd-core/kiibohd-keyscanning" }
+kiibohd-hall-effect-keyscanning = { path = "../kiibohd-core/kiibohd-hall-effect-keyscanning" }
+kiibohd-hall-effect = { path = "../kiibohd-core/kiibohd-hall-effect" }
 #kiibohd-usb = { path = "../kiibohd-core/kiibohd-usb" }
 #kiibohd-hid-io = { path = "../kiibohd-core/kiibohd-hid-io" }
 #hid-io-protocol = { path = "../hid-io-protocol" }
