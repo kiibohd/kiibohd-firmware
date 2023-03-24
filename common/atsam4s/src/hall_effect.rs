@@ -9,6 +9,7 @@ use crate::constants::*;
 use crate::*;
 pub use kiibohd_hall_effect_keyscanning;
 
+use atsam4_hal::pdc::TransferPayload;
 use hal::{
     adc::{
         ch, Adc, AdcPayload, SettlingTime, SingleEndedGain, SingleSequence, StartupTime,
@@ -63,16 +64,19 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
     adc.enable_channel(sense4);
     adc.enable_channel(sense5);
     adc.enable_channel(sense6);
-    /*
-    adc.enable_channel_id(4);
-    adc.enable_channel_id(5);
-    adc.enable_channel_id(6);
-    adc.enable_channel_id(7);
-    */
 
+    // Enabling all channels from 0 to 11 so we can use an 11 channel sequence
+    // This also takes care of sense1 to sense6
+    // XXX We must make sure not to enable too many channels, otherwise the sequence
+    //     will be too long.
+    for ch in 0..=11 {
+        adc.enable_channel_id(ch);
+    }
+
+    adc.sequence(&mut [0, 11, 1, 11, 2, 11, 3, 11, 8, 11, 9, 11]);
     //adc.sequence(&mut [0, 1, 2, 3, 8, 9]);
     //adc.sequence(&mut [4, 5, 6, 7, 8, 9]);
-    //adc.enable_sequencing();
+    adc.enable_sequencing();
 
     // Enable optimized mode by default
     let mut adc = optimized_mode(adc, sense1, sense2, sense3, sense4, sense5, sense6);
@@ -84,10 +88,11 @@ pub fn init<const CSIZE: usize, const MSIZE: usize>(
     // Keyscanning Timer
     let tcc0 = &mut tc0_chs.ch0;
     tcc0.clock_input(TCC0_DIV);
-    tcc0.start(250_u32.micros()); // Ok, some touches of bumps
-    //tcc0.start(260_u32.micros()); // Better, but still some bumps
-    //tcc0.start(300_u32.micros());
-    //tcc0.start(2000_u32.micros());
+    tcc0.start(150_u32.micros()); // Ok, some touches of bumps
+    //tcc0.start(250_u32.micros()); // Ok, some touches of bumps
+                                  //tcc0.start(260_u32.micros()); // Better, but still some bumps
+                                  //tcc0.start(300_u32.micros());
+                                  //tcc0.start(2000_u32.micros());
     defmt::trace!("TCC0 started - Keyscanning");
     tcc0.enable_interrupt();
 
@@ -110,16 +115,16 @@ pub fn optimized_mode(
 
     // Prescaler
     // NOTE: This affects the period of all timing settings
-    adc.prescaler(7); // ~8-9 MHz from 120 MHz
+    //adc.prescaler(7); // ~8-9 MHz from 120 MHz
 
     // Startup time
-    adc.startup_time(StartupTime::Sut80);
+    //adc.startup_time(StartupTime::Sut80);
 
     // Transfer time
-    adc.transfer_time(TransferTime::Tt7);
+    //adc.transfer_time(TransferTime::Tt7);
 
     // Tracking time
-    adc.tracking_time(TrackingTime::Tt16);
+    //adc.tracking_time(TrackingTime::Tt16);
 
     // Settling time
     adc.settling_time(SettlingTime::Ast17);
@@ -237,7 +242,91 @@ pub fn adc_irq<
         return strobe;
     }
     let (buf, adc) = adc_pdc.take().unwrap().wait();
-    //defmt::info!("ADC DMA BUF: {:04} {:04} {:04} {:04} {:04} {:04}", buf[0] & 0xFFF, buf[1] & 0xFFF, buf[2] & 0xFFF, buf[3] & 0xFFF, buf[4] & 0xFFF, buf[5] & 0xFFF);
+    if strobe == 0 {
+        /*
+        defmt::info!(
+            "ADC DMA BUF: {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04}\nADC DMA BUF: {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04}",
+            (buf[0] & 0xF000) >> 12,
+            buf[0] & 0xFFF,
+            (buf[1] & 0xF000) >> 12,
+            buf[1] & 0xFFF,
+            (buf[2] & 0xF000) >> 12,
+            buf[2] & 0xFFF,
+            (buf[3] & 0xF000) >> 12,
+            buf[3] & 0xFFF,
+            (buf[4] & 0xF000) >> 12,
+            buf[4] & 0xFFF,
+            (buf[5] & 0xF000) >> 12,
+            buf[5] & 0xFFF,
+            (buf[6] & 0xF000) >> 12,
+            buf[6] & 0xFFF,
+            (buf[7] & 0xF000) >> 12,
+            buf[7] & 0xFFF,
+            (buf[8] & 0xF000) >> 12,
+            buf[8] & 0xFFF,
+            (buf[9] & 0xF000) >> 12,
+            buf[9] & 0xFFF,
+            (buf[10] & 0xF000) >> 12,
+            buf[10] & 0xFFF,
+            (buf[11] & 0xF000) >> 12,
+            buf[11] & 0xFFF,
+            (buf[12] & 0xF000) >> 12,
+            buf[12] & 0xFFF,
+            (buf[13] & 0xF000) >> 12,
+            buf[13] & 0xFFF,
+            (buf[14] & 0xF000) >> 12,
+            buf[14] & 0xFFF,
+            (buf[15] & 0xF000) >> 12,
+            buf[15] & 0xFFF,
+            (buf[16] & 0xF000) >> 12,
+            buf[16] & 0xFFF,
+            (buf[17] & 0xF000) >> 12,
+            buf[17] & 0xFFF,
+            (buf[18] & 0xF000) >> 12,
+            buf[18] & 0xFFF,
+            (buf[19] & 0xF000) >> 12,
+            buf[19] & 0xFFF,
+            (buf[20] & 0xF000) >> 12,
+            buf[20] & 0xFFF,
+            (buf[21] & 0xF000) >> 12,
+            buf[21] & 0xFFF,
+            (buf[22] & 0xF000) >> 12,
+            buf[22] & 0xFFF,
+            (buf[23] & 0xF000) >> 12,
+            buf[23] & 0xFFF,
+        );
+        */
+        /*
+        defmt::info!(
+            "ADC DMA BUF: {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04} {}:{:04}",
+            (buf[0] & 0xF000) >> 12,
+            buf[0] & 0xFFF,
+            (buf[1] & 0xF000) >> 12,
+            buf[1] & 0xFFF,
+            (buf[2] & 0xF000) >> 12,
+            buf[2] & 0xFFF,
+            (buf[3] & 0xF000) >> 12,
+            buf[3] & 0xFFF,
+            (buf[4] & 0xF000) >> 12,
+            buf[4] & 0xFFF,
+            (buf[5] & 0xF000) >> 12,
+            buf[5] & 0xFFF,
+            (buf[6] & 0xF000) >> 12,
+            buf[6] & 0xFFF,
+            (buf[7] & 0xF000) >> 12,
+            buf[7] & 0xFFF,
+            (buf[8] & 0xF000) >> 12,
+            buf[8] & 0xFFF,
+            (buf[9] & 0xF000) >> 12,
+            buf[9] & 0xFFF,
+            (buf[10] & 0xF000) >> 12,
+            buf[10] & 0xFFF,
+            (buf[11] & 0xF000) >> 12,
+            buf[11] & 0xFFF,
+        );
+        */
+    }
+    /*
     let diffs: [i32; 6] = [
         buf[0] as i32 - buf[6] as i32,
         buf[1] as i32 - buf[7] as i32,
@@ -279,6 +368,7 @@ pub fn adc_irq<
             */
         }
     }
+    */
 
     // Manufacturing test data
     // Used to accumulate ADC data for manufacturing tests
@@ -329,13 +419,18 @@ pub fn adc_irq<
         } as usize;
 
         let index = row * CSIZE + strobe;
+        if index == 0 {
+            if sample > 600 {
+                defmt::error!("Sample: {:04}", sample);
+            }
+        }
         match matrix.record::<ADC_SAMPLES, MAX_DEVIATION>(index, sample) {
             Ok(val) => {
                 // If data bucket has accumulated enough samples, pass to the next stage
                 if let Some(sense) = val {
                     // TODO Print debug info
                     if index == 0 {
-                        defmt::info!("Key {:02} {:04}", index, sense);
+                        //defmt::info!("Key {:02} {:04}", index, sense);
                     }
 
                     // Selected strobe/key
