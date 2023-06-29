@@ -40,7 +40,7 @@ args = ["doc", "--target", "${TARGET}"]
 # Requires cargo-udeps
 [tasks.udeps]
 command = "cargo"
-args = ["udeps", "--all-targets"]
+args = ["udeps", "--target", "${TARGET}"]
 
 # Requires cargo-outdated
 [tasks.outdated]
