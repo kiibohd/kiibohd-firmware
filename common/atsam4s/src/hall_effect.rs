@@ -401,8 +401,15 @@ pub fn adc_irq<
                 if let Some(sense) = val {
                     // Store data for manufacturing test results
                     if collect_manu_test_data {
-                        let data_pos = manu_test_data.len() - RSIZE * 2;
+                        // First, set the raw sensor value
+                        let data_pos = manu_test_data.len() - RSIZE * 2 * 2;
                         for (i, byte) in sense.data().value().to_le_bytes().iter().enumerate() {
+                            manu_test_data[data_pos + i + row * 2] = *byte;
+                        }
+                        // Next, set the calibrated offset
+                        let data_pos = manu_test_data.len() - RSIZE * 2 * 2 + 2;
+                        for (i, byte) in sense.data().raw_offset().to_le_bytes().iter().enumerate()
+                        {
                             manu_test_data[data_pos + i + row * 2] = *byte;
                         }
                     }
