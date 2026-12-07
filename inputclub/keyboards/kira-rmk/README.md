@@ -190,3 +190,18 @@ The two TWI controllers use the final-byte fix from
 The original wiring and LED channel map are documented in
 [the Kira schematics](https://github.com/kiibohd/pcb/tree/master/Kira) and
 [the original controller firmware](https://github.com/kiibohd/controller/tree/master/Scan/Kira).
+
+## Releases
+
+Push a tag named `kira-rmk-vX.Y.Z` on a commit containing this workflow.
+CI builds and qualifies the firmware, then publishes the raw flash
+application and its SHA-256 checksum. Use the raw application on the
+original C loader. For Rust signed DFU, sign that application using the
+key trusted by the installed loader and an accepted update version.
+See the [bootloader flashing guide](https://github.com/kiibohd/kiibohd-bootloader/blob/kira/single-slot-dfu/docs/kira-flashing.md).
+
+## Upstream RMK follow-up
+
+- [ ] Qualify opt-in BLE NKRO on a BLE keyboard before opening the upstream
+  PR. Exercise a chord larger than six keys, release, reconnect, and the
+  feature-disabled report format.
