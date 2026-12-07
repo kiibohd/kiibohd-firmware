@@ -4,7 +4,6 @@
 #[cfg(all(feature = "flash-storage", feature = "sram-qualification"))]
 compile_error!("Use --no-default-features --features sram-qualification for the SRAM image.");
 
-mod aux_hid;
 mod keymap;
 mod sam4_usb;
 
@@ -22,14 +21,11 @@ use core::{cell::Cell, convert::Infallible};
 use cortex_m::peripheral::SCB;
 use defmt_rtt as _;
 use embassy_executor::Spawner;
-use embassy_sync::{
-    blocking_mutex::{Mutex, raw::CriticalSectionRawMutex},
-    channel::Channel,
-};
+use embassy_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 use embassy_usb::class::hid::{
     HidBootProtocol, HidSubclass,
-    device::{Config as HidConfig, HidReaderWriter, HidWriter, State as HidState},
+    device::{Config as HidConfig, HidReaderWriter, State as HidState},
 };
 use embedded_hal::digital::{ErrorType, OutputPin};
 use embedded_hal_02::watchdog::Watchdog as _;
@@ -38,7 +34,7 @@ use fugit::RateExtU32;
 use keymap::{COLS, LAYERS, ROWS};
 use kira_rmk::{
     debounce::Debounce,
-    hid_io::{self, REPORT_SIZE, Report, State},
+    hid_io::{self, REPORT_SIZE, State},
     lighting::{self, CHANNELS, Mode, Sync},
 };
 use panic_probe as _;
@@ -48,11 +44,10 @@ use rmk::{
     config::{BehaviorConfig, DeviceConfig, PositionalConfig, RmkConfig, VialConfig},
     debounce::{DebounceState, DebouncerTrait, KeyState},
     embassy_futures::{
-        join::{join, join5},
+        join::{join, join4},
         select::{Either, select},
     },
     event::{ActionEvent, EventSubscriber, LedIndicatorEvent, SubscribableEvent},
-    hid::CompositeReportType,
     host::HostService,
     keyboard::Keyboard,
     matrix::Matrix,
@@ -72,8 +67,6 @@ const _: () = assert!(
 const RGB_STORAGE_SLOT: u8 = 0;
 
 static BOARD: Mutex<CriticalSectionRawMutex, Cell<Option<State>>> = Mutex::new(Cell::new(None));
-static AUX_REPORTS: Channel<CriticalSectionRawMutex, Report, 8> = Channel::new();
-static NATIVE_REPORTS: Channel<CriticalSectionRawMutex, aux_hid::Report, 16> = Channel::new();
 
 fn board<T>(f: impl FnOnce(&mut State) -> T) -> T {
     BOARD.lock(|cell| {
@@ -340,11 +333,11 @@ async fn main(_spawner: Spawner) {
             pins.usb_dp,
         )
     };
-    let (usb, hid, native) = build_usb(sam4_usb::Driver(driver), config.device_config);
+    let (usb, hid) = build_usb(sam4_usb::Driver(driver), config.device_config);
     let mut usb = usb.with_host_service(&host);
     defmt::info!("Kira RMK started");
 
-    join5(
+    join4(
         async {
             #[cfg(feature = "flash-storage")]
             run_all!(matrix, keyboard, storage, usb).await;
@@ -352,7 +345,6 @@ async fn main(_spawner: Spawner) {
             run_all!(matrix, keyboard, usb).await;
         },
         run_hid_io(hid),
-        run_native_hid(native),
         capture_lighting_events(),
         run_board(&mut twi0, &mut twi1, led_shutdown, &mut watchdog, &p.GPBR),
     )
@@ -367,9 +359,8 @@ fn build_usb(
 ) -> (
     UsbTransport<'static, sam4_usb::Driver<'static>>,
     HidReaderWriter<'static, sam4_usb::Driver<'static>, REPORT_SIZE, REPORT_SIZE>,
-    HidWriter<'static, sam4_usb::Driver<'static>, 3>,
 ) {
-    let mut builder = UsbTransport::builder_with_auxiliary_handler(driver, config, send_aux);
+    let mut builder = UsbTransport::builder(driver, config);
     static HID_IO: StaticCell<HidState> = StaticCell::new();
     let hid = HidReaderWriter::<_, REPORT_SIZE, REPORT_SIZE>::new(
         builder.usb_builder(),
@@ -384,21 +375,7 @@ fn build_usb(
             interface_name: Some("HID-IO"),
         },
     );
-    static AUX_HID: StaticCell<HidState> = StaticCell::new();
-    let native = HidWriter::<_, 3>::new(
-        builder.usb_builder(),
-        AUX_HID.init(HidState::new()),
-        HidConfig {
-            report_descriptor: aux_hid::DESCRIPTOR,
-            request_handler: None,
-            poll_ms: 1,
-            max_packet_size: 3,
-            hid_subclass: HidSubclass::No,
-            hid_boot_protocol: HidBootProtocol::None,
-            interface_name: Some("Media and System Controls"),
-        },
-    );
-    (builder.build(), hid, native)
+    (builder.build(), hid)
 }
 
 #[derive(Default)]
@@ -466,46 +443,14 @@ impl<P: OutputPin<Error = Infallible>> OutputPin for Strobe<P> {
     }
 }
 
-fn send_aux(kind: CompositeReportType, data: &[u8]) {
-    match (kind, data) {
-        (CompositeReportType::Media, [low, high]) => {
-            let _ = NATIVE_REPORTS.try_send(aux_hid::Report::Media([*low, *high]));
-            return;
-        }
-        (CompositeReportType::System, [usage]) => {
-            // Match the descriptor's Windows-compatible logical range (1..=55).
-            let value = u8::checked_sub(*usage, 0x80).unwrap_or(0);
-            let _ = NATIVE_REPORTS.try_send(aux_hid::Report::System(value));
-            return;
-        }
-        (CompositeReportType::Mouse, _) => {}
-        _ => return,
-    }
-    let mut report = [0; REPORT_SIZE];
-    // HID-IO NaData, followed by the native HID report payload without its report ID.
-    report[..4].copy_from_slice(&[0xa0, (data.len() + 2) as u8, 0x42, 0]);
-    report[4..4 + data.len()].copy_from_slice(data);
-    let _ = AUX_REPORTS.try_send(report);
-}
-
-async fn run_native_hid(mut hid: HidWriter<'static, sam4_usb::Driver<'static>, 3>) -> ! {
-    loop {
-        hid.ready().await;
-        let _ = match NATIVE_REPORTS.receive().await {
-            aux_hid::Report::Media([low, high]) => hid.write(&[aux_hid::MEDIA_ID, low, high]).await,
-            aux_hid::Report::System(value) => hid.write(&[aux_hid::SYSTEM_ID, value]).await,
-        };
-    }
-}
-
 async fn run_hid_io(
     mut hid: HidReaderWriter<'static, sam4_usb::Driver<'static>, REPORT_SIZE, REPORT_SIZE>,
 ) -> ! {
     let mut request = [0; REPORT_SIZE];
     loop {
         hid.ready().await;
-        match select(hid.read(&mut request), AUX_REPORTS.receive()).await {
-            Either::First(Ok(length)) => {
+        match hid.read(&mut request).await {
+            Ok(length) => {
                 let mut state = board(|state| *state);
                 if let Some(reply) = hid_io::respond(&request[..length], &mut state) {
                     // Merge only host-owned settings. Lock and bus state can change independently.
@@ -522,10 +467,7 @@ async fn run_hid_io(
                     }
                 }
             }
-            Either::First(Err(_)) => Timer::after_millis(1).await,
-            Either::Second(report) => {
-                let _ = hid.write(&report).await;
-            }
+            Err(_) => Timer::after_millis(1).await,
         }
     }
 }

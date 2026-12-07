@@ -4,10 +4,9 @@ This standalone Cargo workspace targets the Input Club Kira's ATSAM4S8B.
 The firmware uses the original 6 × 19 switch matrix, with 99 populated
 positions. USB exposes one keyboard interface with 29-byte NKRO reports in
 report protocol and eight-byte reports in boot protocol, a Vial interface,
-a HID-IO interface, and one interrupt IN interface with native Consumer
-Control and System Control reports. Media and system keys work without a host
-service. Mouse reports use HID-IO and need a host service to create a virtual
-mouse.
+a HID-IO interface, and RMK's standard composite HID interface. Mouse,
+consumer, and system reports share one interrupt IN endpoint and reach
+the OS through its native HID driver.
 
 Two IS31FL3733 controllers drive key backlighting, underglow, and the dedicated
 Num Lock, Caps Lock, and Scroll Lock indicators. Both controllers use

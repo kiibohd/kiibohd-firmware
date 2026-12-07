@@ -42,7 +42,7 @@ embedded-hal-02 = { package = "embedded-hal", version = "0.2.7", optional = true
 paste = { version = "1", optional = true }
 fugit = { version = "0.3", optional = true }
 panic-probe = { version = "1", features = ["print-defmt"], optional = true }
-rmk = { git = "https://github.com/kiibohd/rmk.git", rev = "ab2656a0718ea5b3917ab087016d3f5762b728da", default-features = false, features = ["vial", "usb_nkro", "host_lock"], optional = true }
+rmk = { git = "https://github.com/kiibohd/rmk.git", rev = "2692480add78b471b45042b5284cf2852ef677d4", default-features = false, features = ["vial", "usb_nkro", "host_lock"], optional = true }
 static_cell = { version = "2", optional = true }
 
 [profile.release]

@@ -16,7 +16,7 @@ import time
 KEYBOARD = (0x01, 0x06)
 VIAL = (0xFF60, 0x61)
 HID_IO = (0xFF1C, 0x1100)
-AUX = ((0x0C, 0x01), (0x01, 0x80))
+AUX = ((0x01, 0x02), (0x0C, 0x01), (0x01, 0x80))
 DEFINITION = Path(__file__).resolve().parents[1] / "vial.json"
 
 
@@ -80,7 +80,7 @@ def interfaces(device):
         (KEYBOARD,): (1, 1, {0: 232}),
         (HID_IO,): (0, 0, {0: 512}),
         (VIAL,): (0, 0, {0: 256}),
-        AUX: (0, 0, {3: 16, 4: 8}),
+        AUX: (0, 0, {2: 72, 3: 16, 4: 8}),
     }
     found = {}
     for interface in device.glob(f"{device.name}:*"):
@@ -377,7 +377,7 @@ def qualify_vial_rgb(vial, io):
 def qualify_aux_keys(usb, iface):
     for key, pressed, released in [
         ("Home", b"\x03\xea\x00", b"\x03\x00\x00"),
-        ("F8", b"\x04\x02", b"\x04\x00"),
+        ("F8", b"\x04\x82", b"\x04\x00"),
     ]:
         print(f"Press Right Ctrl + Right Shift together, then tap {key} while holding the chord.", flush=True)
         require(interrupt(usb, iface.in_endpoint, bytes(3), 20000) == pressed,

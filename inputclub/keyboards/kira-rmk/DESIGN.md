@@ -29,8 +29,8 @@ The application keeps four USB HID interfaces under VID/PID `308f:0013`.
 | --- | --- |
 | Boot keyboard | Report protocol sends a 29-byte NKRO bitmap. Boot protocol sends the standard eight-byte six-key report. Host LED reports drive the three lock indicators. |
 | Vial | Raw 32-byte configuration reports, including VialRGB v1 mode discovery, selection, and save. |
-| HID-IO | Discovery, echo, board status, solid-zone colors, debounce, DFU entry, and outgoing mouse reports. A host component is needed to turn mouse reports into a virtual input device. |
-| Consumer and system control | One native interrupt IN endpoint with distinct report IDs for consumer and system usages. The OS receives these directly. |
+| HID-IO | Discovery, echo, board status, solid-zone colors, debounce, and DFU entry. |
+| RMK composite HID | One native interrupt IN endpoint with distinct report IDs for mouse, consumer, and system usages. The OS receives these directly. |
 
 The SAM4S USB adapter bridges Embassy's current driver API to atsam4-hal.
 It preserves the keyboard's control-transfer lock reports and handles Kira's
@@ -94,8 +94,8 @@ in the [Kira flashing guide](https://github.com/kiibohd/kiibohd-bootloader/blob/
 - Lighting is exposed through VialRGB and HID-IO. The C console and
   matrix trace commands are separate legacy facilities. RMK provides
   adjustable press/release debounce and LED bus status over HID-IO.
-- Media and system actions use native USB HID. The mouse path uses
-  HID-IO. Vial is an additional HID interface.
+- Mouse, media, and system actions use RMK’s native composite USB HID
+  interface. Vial is an additional HID interface.
 - The original C bootloader remains a supported update route. The Rust
   loader adds authenticated application updates, SHA-256 flash readback,
   and a rollback floor. It recovers into signed DFU after an interrupted

@@ -1481,7 +1481,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 [[package]]
 name = "rmk"
 version = "0.9.0"
-source = "git+https://github.com/kiibohd/rmk.git?rev=ab2656a0718ea5b3917ab087016d3f5762b728da#ab2656a0718ea5b3917ab087016d3f5762b728da"
+source = "git+https://github.com/kiibohd/rmk.git?rev=2692480add78b471b45042b5284cf2852ef677d4#2692480add78b471b45042b5284cf2852ef677d4"
 dependencies = [
  "bt-hci",
  "byteorder",
@@ -1515,7 +1515,7 @@ dependencies = [
 [[package]]
 name = "rmk-config"
 version = "0.8.0"
-source = "git+https://github.com/kiibohd/rmk.git?rev=ab2656a0718ea5b3917ab087016d3f5762b728da#ab2656a0718ea5b3917ab087016d3f5762b728da"
+source = "git+https://github.com/kiibohd/rmk.git?rev=2692480add78b471b45042b5284cf2852ef677d4#2692480add78b471b45042b5284cf2852ef677d4"
 dependencies = [
  "config",
  "miniz_oxide",
@@ -1532,7 +1532,7 @@ dependencies = [
 [[package]]
 name = "rmk-macro"
 version = "0.8.0"
-source = "git+https://github.com/kiibohd/rmk.git?rev=ab2656a0718ea5b3917ab087016d3f5762b728da#ab2656a0718ea5b3917ab087016d3f5762b728da"
+source = "git+https://github.com/kiibohd/rmk.git?rev=2692480add78b471b45042b5284cf2852ef677d4#2692480add78b471b45042b5284cf2852ef677d4"
 dependencies = [
  "cargo_toml",
  "darling 0.24.1",
@@ -1548,7 +1548,7 @@ dependencies = [
 [[package]]
 name = "rmk-types"
 version = "0.4.0"
-source = "git+https://github.com/kiibohd/rmk.git?rev=ab2656a0718ea5b3917ab087016d3f5762b728da#ab2656a0718ea5b3917ab087016d3f5762b728da"
+source = "git+https://github.com/kiibohd/rmk.git?rev=2692480add78b471b45042b5284cf2852ef677d4#2692480add78b471b45042b5284cf2852ef677d4"
 dependencies = [
  "bitfield-struct",
  "defmt 1.2.0",
