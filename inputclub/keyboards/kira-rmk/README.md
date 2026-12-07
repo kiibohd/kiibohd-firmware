@@ -194,10 +194,15 @@ The original wiring and LED channel map are documented in
 ## Releases
 
 Push a tag named `kira-rmk-vX.Y.Z` on a commit containing this workflow.
-CI builds and qualifies the firmware, then publishes the raw flash
-application and its SHA-256 checksum. Use the raw application on the
-original C loader. For Rust signed DFU, sign that application using the
-key trusted by the installed loader and an accepted update version.
+After build checks pass, GitHub publishes `kira-rmk.bin` for the original C
+loader, `kira-rmk-signed.bin` for the Rust loader configured with the release
+public key, and `SHA256SUMS` for both. Signed update versions encode the tag as
+`major × 1,000,000 + minor × 1,000 + patch`. Keep minor and patch below 1,000
+and increase the version for each release.
+
+The signing key is available to the release job through the `kira-release`
+GitHub Actions environment. A Rust loader enrolled with a different key
+requires an update signed with its enrolled key.
 See the [bootloader flashing guide](https://github.com/kiibohd/kiibohd-bootloader/blob/kira/single-slot-dfu/docs/kira-flashing.md).
 
 ## Upstream RMK follow-up

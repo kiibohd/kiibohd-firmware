@@ -54,7 +54,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends binutils-arm-none-eabi
           mkdir -p release
           arm-none-eabi-objcopy -O binary target/thumbv7em-none-eabi/release/kira-rmk release/kira-rmk.bin
-          (cd release && sha256sum kira-rmk.bin > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         if: github.ref_type == 'tag'
         with:
@@ -68,18 +67,38 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    environment: kira-release
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: kira-rmk-release
+          path: release
+      - name: Sign the Kira application
+        env:
+          KIRA_RELEASE_SIGNING_KEY: ${{ secrets.KIRA_RELEASE_SIGNING_KEY }}
+          KIRA_RELEASE_PUBLIC_KEY_HEX: ${{ vars.KIRA_RELEASE_PUBLIC_KEY_HEX }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s\n' "$KIRA_RELEASE_SIGNING_KEY" > "$key"
+          unset KIRA_RELEASE_SIGNING_KEY
+          python3 inputclub/keyboards/kira-rmk/tools/sign-release.py \
+            --key "$key" --tag "$TAG" release/kira-rmk.bin release/kira-rmk-signed.bin
+          (cd release && sha256sum kira-rmk.bin kira-rmk-signed.bin > SHA256SUMS)
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+        working-directory: release
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" --clobber kira-rmk.bin SHA256SUMS
+            gh release upload "$TAG" --clobber kira-rmk.bin kira-rmk-signed.bin SHA256SUMS
           else
-            gh release create "$TAG" --verify-tag --generate-notes kira-rmk.bin SHA256SUMS
+            gh release create "$TAG" --verify-tag --generate-notes kira-rmk.bin kira-rmk-signed.bin SHA256SUMS
           fi
