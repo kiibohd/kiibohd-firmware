@@ -2,6 +2,7 @@ name: Kira RMK
 
 on:
   push:
+    branches: ['**']
     tags: ['kira-rmk-v*']
     paths:
       - 'inputclub/keyboards/kira-rmk/**'
