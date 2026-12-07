@@ -1,0 +1,43 @@
+name: Kira RMK
+
+on:
+  push:
+    paths:
+      - 'inputclub/keyboards/kira-rmk/**'
+      - '.github/workflows/kira-rmk.yml'
+  pull_request:
+    paths:
+      - 'inputclub/keyboards/kira-rmk/**'
+      - '.github/workflows/kira-rmk.yml'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: inputclub/keyboards/kira-rmk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabi
+          components: llvm-tools-preview, rustfmt, clippy
+      - run: cargo +stable fmt --all --check
+      - run: tools/coverage.sh
+      - run: xz -dc vial.json.xz | cmp vial.json -
+      - run: cargo +stable clippy --locked --release --target thumbv7em-none-eabi -- -D warnings
+      - run: cargo +stable build --locked --release --target thumbv7em-none-eabi
+      - run: cargo +stable build --locked --release --target thumbv7em-none-eabi --features flash-qualification --target-dir target/flash-qualification
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: thumbv7em-none-eabi
+      - run: cargo +nightly build --locked --release --target thumbv7em-none-eabi --no-default-features --features sram-qualification --target-dir target/sram
+        env:
+          RUSTFLAGS: '-Zlocation-detail=none -Zfmt-debug=none'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kira-rmk-qualification
+          path: |
+            inputclub/keyboards/kira-rmk/target/thumbv7em-none-eabi/release/kira-rmk
+            inputclub/keyboards/kira-rmk/target/sram/thumbv7em-none-eabi/release/kira-rmk
+            inputclub/keyboards/kira-rmk/target/flash-qualification/thumbv7em-none-eabi/release/kira-rmk

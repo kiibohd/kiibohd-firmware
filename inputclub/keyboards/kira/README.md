@@ -2,6 +2,9 @@
 
 See the top-level README.md for general build instructions.
 
+For the RMK build and Kira hardware qualification, see the
+[Kira RMK firmware](../kira-rmk/README.md).
+
 
 ## License
 
