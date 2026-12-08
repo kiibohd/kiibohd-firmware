@@ -27,4 +27,4 @@ rtic-monotonics = { version = "3.1", features = ["cortex-m-systick"] }
 
 [build-dependencies]
 dotenvy = "0.15"
-kll-compiler = "0.1"
+kll-compiler = "0.1.4"

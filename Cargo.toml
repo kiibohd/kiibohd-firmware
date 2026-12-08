@@ -12,16 +12,6 @@ members = [
 [patch.crates-io]
 #atsam4-hal = { path = "../atsam4-hal" }
 #atsam4s8b-pac = { path = "../atsam-pac/pac/atsam4s8b" }
-kll-core = { git = "https://github.com/kiibohd/kiibohd-core.git", rev = "f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026" }
-kll-hid = { git = "https://github.com/kiibohd/kiibohd-core.git", rev = "f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026" }
-kll-macros = { git = "https://github.com/kiibohd/kiibohd-core.git", rev = "f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026" }
-kll-compiler = { git = "https://github.com/kiibohd/kiibohd-core.git", rev = "f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026" }
-kiibohd-keyscanning = { git = "https://github.com/kiibohd/kiibohd-core.git", rev = "f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026" }
-kiibohd-hall-effect = { git = "https://github.com/kiibohd/kiibohd-core.git", rev = "f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026" }
-kiibohd-hall-effect-keyscanning = { git = "https://github.com/kiibohd/kiibohd-core.git", rev = "f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026" }
-kiibohd-hid-io = { git = "https://github.com/kiibohd/kiibohd-core.git", rev = "f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026" }
-kiibohd-usb = { git = "https://github.com/kiibohd/kiibohd-core.git", rev = "f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026" }
-is31fl3743b = { git = "https://github.com/kiibohd/kiibohd-core.git", rev = "f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026" }
 #hid-io-protocol = { path = "../hid-io-protocol" }
 #usb-device = { path = "../usb-device" }
 

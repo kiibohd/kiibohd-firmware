@@ -1093,8 +1093,9 @@ checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
 name = "is31fl3743b"
-version = "0.1.3"
-source = "git+https://github.com/kiibohd/kiibohd-core.git?rev=f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026#f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96e75136d593cc206dbbf343052d36364d1f2c06bbfd0fb28ae1696c5d35e5fa"
 dependencies = [
  "defmt 0.3.101",
  "embedded-hal 0.2.7",
@@ -1232,8 +1233,9 @@ dependencies = [
 
 [[package]]
 name = "kiibohd-hall-effect"
-version = "0.2.0"
-source = "git+https://github.com/kiibohd/kiibohd-core.git?rev=f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026#f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f8acbb3b981903c87b49795b2e5505b78c5484eb9442204f82d2809d08aabdf5"
 dependencies = [
  "defmt 0.3.101",
  "heapless",
@@ -1243,8 +1245,9 @@ dependencies = [
 
 [[package]]
 name = "kiibohd-hall-effect-keyscanning"
-version = "0.2.0"
-source = "git+https://github.com/kiibohd/kiibohd-core.git?rev=f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026#f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b71328f47578124261af2e1a5d30cb1ba612dafe172dd032d50e18caeb98ddd7"
 dependencies = [
  "embedded-hal 0.2.7",
  "heapless",
@@ -1255,8 +1258,9 @@ dependencies = [
 
 [[package]]
 name = "kiibohd-hid-io"
-version = "0.1.6"
-source = "git+https://github.com/kiibohd/kiibohd-core.git?rev=f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026#f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc6039e079ef28436268e130fcfcc5f03b4f8bbcba5d0fdf758d4030e52ef9d1"
 dependencies = [
  "defmt 0.3.101",
  "heapless",
@@ -1268,8 +1272,9 @@ dependencies = [
 
 [[package]]
 name = "kiibohd-keyscanning"
-version = "0.1.4"
-source = "git+https://github.com/kiibohd/kiibohd-core.git?rev=f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026#f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4aaa4212344303f7415039fdac134c1dc738734c7a803b12c9d9aafb1d62819"
 dependencies = [
  "defmt 0.3.101",
  "embedded-hal 0.2.7",
@@ -1279,8 +1284,9 @@ dependencies = [
 
 [[package]]
 name = "kiibohd-usb"
-version = "0.1.6"
-source = "git+https://github.com/kiibohd/kiibohd-core.git?rev=f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026#f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65af3654716f0944357226a277f27ac78e1f2106290835e6ed9f01da18407b54"
 dependencies = [
  "defmt 0.3.101",
  "heapless",
@@ -1308,8 +1314,9 @@ dependencies = [
 
 [[package]]
 name = "kll-compiler"
-version = "0.1.3"
-source = "git+https://github.com/kiibohd/kiibohd-core.git?rev=f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026#f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e64daede62d70abe96a39cc4a13e29e337fa5ec8e76c142e841c46de88326726"
 dependencies = [
  "alphanumeric-sort",
  "clap",
@@ -1326,15 +1333,15 @@ dependencies = [
 
 [[package]]
 name = "kll-core"
-version = "0.1.8"
-source = "git+https://github.com/kiibohd/kiibohd-core.git?rev=f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026#f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6cf3e85e4a23551bdd4b1b53e853ce33e6197d677659d9b3a59f89d978a550f8"
 dependencies = [
  "byteorder",
  "defmt 0.3.101",
  "enum-primitive-derive",
  "heapless",
  "kll-hid",
- "kll-macros",
  "log",
  "num-traits",
  "static_assertions",
@@ -1342,22 +1349,19 @@ dependencies = [
 
 [[package]]
 name = "kll-hid"
-version = "0.1.2"
-source = "git+https://github.com/kiibohd/kiibohd-core.git?rev=f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026#f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b7f79818021a5887d77aa5cdc7aa87aa10fa38e5b5c068c11ce2af836ffe9fa9"
 dependencies = [
  "defmt 0.3.101",
  "num_enum 0.7.6",
 ]
 
 [[package]]
-name = "kll-macros"
-version = "0.1.2"
-source = "git+https://github.com/kiibohd/kiibohd-core.git?rev=f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026#f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026"
-
-[[package]]
 name = "layouts-rs"
-version = "0.1.0"
-source = "git+https://github.com/kiibohd/kiibohd-core.git?rev=f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026#f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ec34dfad260908cdecc209118b47358c385e0012616399e027102d6577a0d9c"
 dependencies = [
  "derive-object-merge",
  "glob",

@@ -1152,8 +1152,9 @@ dependencies = [
 
 [[package]]
 name = "kiibohd-hid-io"
-version = "0.1.6"
-source = "git+https://github.com/kiibohd/kiibohd-core.git?rev=f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026#f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc6039e079ef28436268e130fcfcc5f03b4f8bbcba5d0fdf758d4030e52ef9d1"
 
 [[package]]
 name = "kira-rmk"
