@@ -278,7 +278,8 @@ def qualify_lock_reports(usb, keyboard, hid):
         set_protocol(usb, keyboard.number, protocol)
 
 
-def qualify_lighting(usb, keyboard, hid, visual):
+def qualify_lighting(usb, keyboard, hid, visual,
+                     indicators=((1, "Num Lock"), (2, "Caps Lock"), (4, "Scroll Lock"))):
     original = wait_for(lambda: status(hid), lambda state: state[1] == 3,
                         "both ISSI buses must accept a PWM frame")
     protocol = get_protocol(usb, keyboard.number)
@@ -296,7 +297,7 @@ def qualify_lighting(usb, keyboard, hid, visual):
             if visual:
                 require(input(f"Confirm {description} [y/N] ").lower() == "y", description)
         if visual:
-            for mask, label in [(1, "Num Lock"), (2, "Caps Lock"), (4, "Scroll Lock")]:
+            for mask, label in indicators:
                 control(usb, keyboard.number, 0x21, 9, 0x0200, bytes([mask]))
                 require(input(f"Confirm only the {label} indicator is lit [y/N] ").lower() == "y", label)
         hidio(hid, 0x1000, b"\x03\x07\x0b")
@@ -309,20 +310,20 @@ def qualify_lighting(usb, keyboard, hid, visual):
         set_protocol(usb, keyboard.number, protocol)
 
 
-def qualify_vial(stream, write):
+def qualify_vial(stream, write, board_id=b"Kira\xb0\xcb\x77\x42",
+                 definition=DEFINITION, position=b"\x00\x03\x01"):
     def query(request):
         return stream.exchange(request, 32)
 
     require(query(b"\x01")[:3] == b"\x01\x00\x09", "unexpected VIA protocol")
-    require(query(b"\xfe\x00")[:12] == b"\x06\x00\x00\x00Kira\xb0\xcb\x77\x42", "Vial ID mismatch")
+    require(query(b"\xfe\x00")[:12] == b"\x06\x00\x00\x00" + board_id, "Vial ID mismatch")
     require(query(b"\x11")[1] == 4, "Vial did not report four layers")
     size = int.from_bytes(query(b"\xfe\x01")[:4], "little")
     require(0 < size <= 8192, f"invalid Vial definition size {size}")
     blob = b"".join(query(b"\xfe\x02" + page.to_bytes(2, "little"))
                     for page in range((size + 31) // 32))[:size]
-    require(json.loads(lzma.decompress(blob)) == json.loads(DEFINITION.read_text()),
+    require(json.loads(lzma.decompress(blob)) == json.loads(definition.read_text()),
             "Vial definition mismatch")
-    position = b"\x00\x03\x01"  # A on layer 0
     if write:
         old = query(b"\x04" + position)[4:6]
         replacement = b"\x00\x1d" if old == b"\x00\x04" else b"\x00\x04"
@@ -352,18 +353,18 @@ def qualify_factory_map(vial):
         require(response[4:6] == bytes.fromhex(expected), f"factory binding {position} differs")
 
 
-def qualify_vial_rgb(vial, io):
+def qualify_vial_rgb(vial, io, modes=(2, 6, 14, 26, 27, 28)):
     def query(request):
         return vial.exchange(request, 32)
 
     require(query(b"\x08\x40")[2:5] == b"\x01\x00\x60", "unexpected VialRGB version or brightness limit")
     query_effects = query(b"\x08\x42\x00\x00")
     effects = [int.from_bytes(query_effects[i:i + 2], "little") for i in range(2, 32, 2)]
-    require(effects == [2, 6, 14, 26, 27, 28] + [0xFFFF] * 9, "unexpected factory effects")
+    require(effects == list(modes) + [0xFFFF] * (15 - len(modes)), "unexpected factory effects")
     original = query(b"\x08\x41")[2:8]
     original_colors = status(io)[3:9]
     try:
-        for mode in [0, 2, 6, 14, 26, 27, 28]:
+        for mode in (0, *modes):
             values = bytes([mode, 0, 64, 170, 255, 32])
             require(query(b"\x07\x41" + values)[:2] == b"\x07\x41", "VialRGB set rejected")
             require(query(b"\x08\x41")[2:8] == values, f"VialRGB mode {mode} failed round trip")
@@ -386,7 +387,7 @@ def qualify_aux_keys(usb, iface):
                 f"missing auxiliary release for {key}")
 
 
-def qualify_keys(usb, keyboard):
+def qualify_keys(usb, keyboard, name="Kira"):
     def expect(predicate, message):
         end = time.monotonic() + 45
         while time.monotonic() < end:
@@ -400,7 +401,7 @@ def qualify_keys(usb, keyboard):
     usages = (4, 22, 7, 9, 13, 14, 15)  # A, S, D, F, J, K, L
     try:
         set_protocol(usb, interface, 0)
-        print("Press and release A on Kira in boot protocol.", flush=True)
+        print(f"Press and release A on {name} in boot protocol.", flush=True)
         expect(lambda report: len(report) == 8 and 4 in report[2:], "no boot report for A")
         expect(lambda report: report == bytes(8), "no boot release report")
 

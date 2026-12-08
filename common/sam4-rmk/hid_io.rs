@@ -1,4 +1,4 @@
-//! Single-report HID-IO framing and Kira control.
+//! Single-report HID-IO framing and board control.
 
 pub use kiibohd_hid_io::single_report::{REPORT_DESCRIPTOR, REPORT_SIZE, Report};
 use kiibohd_hid_io::single_report::{Request, reply, sync};
@@ -22,7 +22,7 @@ pub fn respond(report: &[u8], state: &mut State) -> Option<Report> {
             let property = property.first().copied().unwrap_or(0);
             prefix = Some(property);
             match property {
-                0x04 => b"Kira",
+                0x04 => crate::BOARD_NAME.as_bytes(),
                 0x07 => b"ATSAM4S8B",
                 0x08 => b"kiibohd-firmware (RMK)",
                 0x09 => env!("CARGO_PKG_VERSION").as_bytes(),
@@ -120,8 +120,11 @@ mod tests {
         assert_eq!(ids[..12], [0x20, 10, 0, 0, 0, 0, 1, 0, 2, 0, 0x16, 0]);
 
         let name = respond(&[0, 3, 1, 0, 4], &mut State::default()).unwrap();
-        assert_eq!(&name[..9], b"\x20\x07\x01\x00\x04Kira");
-        assert!(name[9..].iter().all(|byte| *byte == 0));
+        let board_name = crate::BOARD_NAME.as_bytes();
+        assert_eq!(&name[..5], &[0x20, 3 + board_name.len() as u8, 1, 0, 4]);
+        let end = 5 + board_name.len();
+        assert_eq!(&name[5..end], board_name);
+        assert!(name[end..].iter().all(|byte| *byte == 0));
     }
 
     #[test]

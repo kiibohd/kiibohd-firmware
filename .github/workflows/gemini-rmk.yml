@@ -1,0 +1,51 @@
+name: Gemini RMK
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'hexgears/gemini-rmk/**'
+      - 'common/sam4-rmk/**'
+      - 'inputclub/keyboards/kira-rmk/tools/qualify.py'
+      - '.github/workflows/gemini-rmk.yml'
+  pull_request:
+    paths:
+      - 'hexgears/gemini-rmk/**'
+      - 'common/sam4-rmk/**'
+      - 'inputclub/keyboards/kira-rmk/tools/qualify.py'
+      - '.github/workflows/gemini-rmk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hexgears/gemini-rmk
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabi
+          components: llvm-tools-preview, rustfmt, clippy
+      - run: cargo +stable fmt --all --check
+      - run: tools/coverage.sh
+      - run: xz -dc vial.json.xz | cmp vial.json -
+      - run: python3 tools/qualify.py --help
+      - run: cargo +stable clippy --locked --release --target thumbv7em-none-eabi -- -D warnings
+      - run: cargo +stable build --locked --release --target thumbv7em-none-eabi
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: thumbv7em-none-eabi
+      - run: cargo +nightly build --locked --release --target thumbv7em-none-eabi --no-default-features --features sram-qualification --target-dir target/sram
+        env:
+          RUSTFLAGS: '-Zlocation-detail=none -Zfmt-debug=none'
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: gemini-rmk-qualification
+          path: |
+            hexgears/gemini-rmk/target/thumbv7em-none-eabi/release/gemini-rmk
+            hexgears/gemini-rmk/target/sram/thumbv7em-none-eabi/release/gemini-rmk
+          if-no-files-found: error

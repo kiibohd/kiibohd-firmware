@@ -1,7 +1,6 @@
 use embedded_hal_async::i2c::I2c;
 
-#[path = "led_map.rs"]
-mod led_map;
+use crate::{DEFAULT_MODE, led_map};
 
 pub const CHANNELS: usize = 192;
 pub const BRIGHTNESS_LIMIT: u8 = 96;
@@ -12,7 +11,7 @@ const PWM_PAGE: u8 = 1;
 const FUNCTION_PAGE: u8 = 3;
 
 // VialRGB's stock GUI exposes these fixed IDs. The wave variants use the
-// palettes and horizontal coordinates from Kira's factory lighting.
+// palettes and each board's factory LED coordinates.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u16)]
 pub enum Mode {
@@ -27,16 +26,12 @@ pub enum Mode {
 }
 
 impl Mode {
-    const WAVES: [Self; 5] = [
-        Self::Miami,
-        Self::Rainbow,
-        Self::Pastel,
-        Self::Kira,
-        Self::Orange,
-    ];
-    pub const VIAL_IDS: [u16; 7] = [0, 2, 6, 14, 26, 27, 28];
+    pub const VIAL_IDS: &'static [u16] = led_map::VIAL_IDS;
 
     pub fn from_vial(id: u16) -> Option<Self> {
+        if !Self::VIAL_IDS.contains(&id) {
+            return None;
+        }
         Some(match id {
             0 => Self::Off,
             2 => Self::Solid,
@@ -105,14 +100,14 @@ impl Default for Lighting {
             keys: [48; 3],
             underglow: [0, 20, 64],
             locks: 0,
-            mode: Mode::Kira,
+            mode: DEFAULT_MODE,
             speed: 128,
             hue: 0,
             saturation: 0,
             brightness: BRIGHTNESS_LIMIT,
             paused: false,
-            last_mode: Mode::Kira,
-            gamma: false,
+            last_mode: DEFAULT_MODE,
+            gamma: led_map::GAMMA_DEFAULT,
             palettes: [0; 2],
         }
     }
@@ -253,11 +248,11 @@ impl Lighting {
                 self.mode = Mode::Solid;
             }
             18 => {
-                let next = Mode::WAVES
+                let next = led_map::WAVES
                     .iter()
                     .position(|&wave| wave == self.mode)
-                    .map_or(0, |index| (index + 1) % Mode::WAVES.len());
-                self.mode = Mode::WAVES[next];
+                    .map_or(0, |index| (index + 1) % led_map::WAVES.len());
+                self.mode = led_map::WAVES[next];
                 self.paused = false;
             }
             19 => {
@@ -269,6 +264,15 @@ impl Lighting {
     }
 
     pub fn frames(self, phase: u32) -> [[u8; CHANNELS]; 2] {
+        self.frames_filtered(phase, |_| true)
+    }
+
+    /// Filter key backlighting by pixel index, leaving the underglow and indicators intact.
+    pub fn frames_filtered(
+        self,
+        phase: u32,
+        key_visible: impl Fn(usize) -> bool,
+    ) -> [[u8; CHANNELS]; 2] {
         let mut frames = [[0; CHANNELS]; 2];
         let scale = |value| {
             let value = u16::from(value);
@@ -280,15 +284,21 @@ impl Lighting {
             (value * u16::from(self.brightness) / 255) as u8
         };
         let phase = phase >> 8;
-        for (pixels, positions, solid) in [
+        for (zone, (pixels, positions, solid)) in [
             (&led_map::KEYS[..], &led_map::KEY_X[..], self.keys),
             (
                 &led_map::UNDERGLOW[..],
                 &led_map::UNDERGLOW_X[..],
                 self.underglow,
             ),
-        ] {
-            for (pixel, &x) in pixels.iter().zip(positions) {
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (index, (pixel, &x)) in pixels.iter().zip(positions).enumerate() {
+                if zone == 0 && !key_visible(index) {
+                    continue;
+                }
                 let offset = x.wrapping_sub(phase as u8);
                 let color = match self.mode {
                     Mode::Off => [0; 3],
@@ -326,20 +336,31 @@ impl Lighting {
                         offset,
                     ),
                     Mode::Kira => wave(&FACTORY_COLORS[16..], offset),
-                    Mode::Test => [[255; 3], [255, 0, 0], [0, 255, 0], [0, 0, 255]]
-                        [(phase as usize / 128) % 4],
+                    Mode::Test => test_color(phase),
                 };
                 set_pixel(&mut frames, pixel, color.map(scale));
             }
         }
 
-        for (bit, pixel) in led_map::LOCKS.iter().enumerate() {
+        if self.mode == Mode::Test
+            && let Some(pixels) = led_map::TEST_PIXELS
+        {
+            frames = [[0; CHANNELS]; 2];
+            for pixel in pixels {
+                set_pixel(&mut frames, pixel, test_color(phase).map(scale));
+            }
+        }
+        for &(bit, pixel) in led_map::LOCKS {
             if self.locks & (1 << bit) != 0 {
-                set_pixel(&mut frames, pixel, [LOCK_PWM; 3]);
+                set_pixel(&mut frames, &pixel, [LOCK_PWM; 3]);
             }
         }
         frames
     }
+}
+
+fn test_color(phase: u32) -> [u8; 3] {
+    [[255; 3], [255, 0, 0], [0, 255, 0], [0, 0, 255]][(phase as usize / 128) % 4]
 }
 
 fn toggle(color: [u8; 3], default: [u8; 3]) -> [u8; 3] {
@@ -389,7 +410,7 @@ pub enum Sync {
 pub async fn initialize<I: I2c>(bus: &mut I, sync: Sync) -> Result<(), I::Error> {
     page(bus, FUNCTION_PAGE).await?;
     bus.write(ADDRESS, &[0, 0]).await?;
-    bus.write(ADDRESS, &[1, 150]).await?;
+    bus.write(ADDRESS, &[1, led_map::GLOBAL_CURRENT]).await?;
     bus.write(ADDRESS, &[0x0f, 7]).await?;
     bus.write(ADDRESS, &[0x10, 7]).await?;
 
@@ -428,66 +449,76 @@ mod tests {
     use embedded_hal_async::i2c::{ErrorKind, ErrorType, Operation};
     use std::vec::Vec;
 
+    fn pixel(frames: &[[u8; CHANNELS]; 2], channels: [usize; 3]) -> [u8; 3] {
+        channels.map(|ch| frames[ch / CHANNELS][ch % CHANNELS])
+    }
+
     #[test]
-    fn every_channel_is_mapped_once() {
-        let mut seen = [false; 384];
-        for pixel in led_map::KEYS
-            .iter()
-            .chain(&led_map::UNDERGLOW)
-            .chain(&led_map::LOCKS)
-        {
-            for &channel in pixel {
-                assert!(!seen[channel]);
-                seen[channel] = true;
+    fn mapped_channels_are_unique_and_coordinates_cover_both_zones() {
+        assert_eq!(led_map::KEYS.len(), led_map::KEY_X.len());
+        assert_eq!(led_map::UNDERGLOW.len(), led_map::UNDERGLOW_X.len());
+        let mut seen = [false; CHANNELS * 2];
+        for pixels in [led_map::KEYS.as_slice(), led_map::UNDERGLOW.as_slice()] {
+            for channels in pixels {
+                for &channel in channels {
+                    assert!(!seen[channel]);
+                    seen[channel] = true;
+                }
             }
         }
-        assert!(seen.into_iter().all(|channel| channel));
+        for &(_, channels) in led_map::LOCKS {
+            assert!(channels.into_iter().all(|ch| ch < seen.len()));
+        }
     }
 
     #[test]
     fn independent_rgb_zones_and_usb_indicators() {
-        let frames = Lighting {
+        let mut lights = Lighting {
             keys: [255, 0, 0],
             underglow: [0, 255, 0],
-            locks: 0b101,
             mode: Mode::Solid,
             ..Lighting::default()
+        };
+        let frames = lights.frames(0);
+        assert_eq!(pixel(&frames, led_map::KEYS[0]), [BRIGHTNESS_LIMIT, 0, 0]);
+        assert_eq!(
+            pixel(&frames, led_map::UNDERGLOW[0]),
+            [0, BRIGHTNESS_LIMIT, 0]
+        );
+        for &(bit, channels) in led_map::LOCKS {
+            lights.locks = 1 << bit;
+            assert_eq!(pixel(&lights.frames(0), channels), [LOCK_PWM; 3]);
         }
-        .frames(0);
-        assert_eq!([frames[0][16], frames[0][0], frames[0][32]], [96, 0, 0]);
-        assert_eq!([frames[0][65], frames[0][49], frames[0][81]], [0, 96, 0]);
-        assert_eq!(
-            [frames[1][173], frames[1][174], frames[1][175]],
-            [155, 0, 155]
-        );
-        assert_eq!(
-            frames.iter().flatten().filter(|&&pwm| pwm != 0).count(),
-            131
-        );
-
-        let only_caps = Lighting {
-            keys: [0; 3],
-            underglow: [0; 3],
-            locks: 2,
-            mode: Mode::Solid,
-            ..Lighting::default()
-        }
-        .frames(0);
-        assert_eq!(only_caps[1][174], 155);
-        assert_eq!(
-            only_caps.iter().flatten().filter(|&&pwm| pwm != 0).count(),
-            3
-        );
     }
 
     #[test]
-    fn startup_and_lighting_reset_select_kira_wave() {
+    fn layer_highlight_filters_keys_without_affecting_underglow_or_locks() {
+        let (bit, channels) = led_map::LOCKS[0];
+        let lights = Lighting {
+            keys: [255, 0, 0],
+            underglow: [0, 255, 0],
+            locks: 1 << bit,
+            mode: Mode::Solid,
+            ..Lighting::default()
+        };
+        let frames = lights.frames_filtered(0, |index| index == 0);
+        assert_eq!(pixel(&frames, led_map::KEYS[0]), [BRIGHTNESS_LIMIT, 0, 0]);
+        assert_eq!(pixel(&frames, led_map::KEYS[1]), [0; 3]);
+        assert_eq!(
+            pixel(&frames, led_map::UNDERGLOW[0]),
+            [0, BRIGHTNESS_LIMIT, 0]
+        );
+        assert_eq!(pixel(&frames, channels), [LOCK_PWM; 3]);
+    }
+
+    #[test]
+    fn startup_and_lighting_reset_select_factory_wave() {
         let mut lights = Lighting::default();
-        assert_eq!(lights.mode, Mode::Kira);
+        assert_eq!(lights.mode, DEFAULT_MODE);
         assert_ne!(lights.frames(0), lights.frames(128 << 8));
         lights.apply_action(11);
         lights.apply_action(10);
-        assert_eq!(lights.mode, Mode::Kira);
+        assert_eq!(lights.mode, DEFAULT_MODE);
         lights.select_from_vial(Mode::Solid, 20, 40, 60, 80);
         lights.apply_action(7);
         assert_eq!(lights, Lighting::default());
@@ -496,30 +527,36 @@ mod tests {
     #[test]
     fn factory_effects_move_and_keep_lock_indicators_host_controlled() {
         let mut lights = Lighting {
-            locks: 4,
             mode: Mode::Solid,
             ..Lighting::default()
         };
-        let mut starts = [[0; 3]; 5];
-        for (index, mode) in Mode::WAVES.into_iter().enumerate() {
+        let (bit, channels) = led_map::LOCKS[0];
+        lights.locks = 1 << bit;
+        let mut starts = Vec::new();
+        for &mode in led_map::WAVES {
             lights.apply_action(18);
             assert_eq!(lights.mode, mode);
             let initial = lights.frames(0);
             let next = lights.frames(100 << 8);
             assert_ne!(initial, next);
-            assert_eq!(initial[1][175], LOCK_PWM);
-            assert_eq!(next[1][175], LOCK_PWM);
-            starts[index] = [initial[0][26], initial[0][10], initial[0][42]];
-        }
-        for (index, rgb) in starts.iter().enumerate() {
-            assert!(!starts[..index].contains(rgb));
+            assert_eq!(pixel(&initial, channels), [LOCK_PWM; 3]);
+            assert_eq!(pixel(&next, channels), [LOCK_PWM; 3]);
+            assert!(!starts.contains(&initial));
+            starts.push(initial);
         }
         lights.apply_action(19);
         assert_ne!(lights.frames(0), lights.frames(128 << 8));
         lights.apply_action(12);
         assert!(lights.paused);
         lights.apply_action(11);
-        assert!(lights.frames(0)[0].iter().all(|&channel| channel == 0));
+        lights.locks = 0;
+        assert!(
+            lights
+                .frames(0)
+                .iter()
+                .flatten()
+                .all(|&channel| channel == 0)
+        );
         lights.apply_action(10);
         assert_eq!(lights.mode, Mode::Test);
     }
@@ -544,7 +581,7 @@ mod tests {
 
         restored.select_from_vial(Mode::Solid, 10, 0, 255, 40);
         assert_eq!(restored.keys, [255, 0, 0]);
-        assert_eq!(restored.frames(0)[0][16], 40);
+        assert_eq!(pixel(&restored.frames(0), led_map::KEYS[0]), [40, 0, 0]);
         restored.select_from_vial(Mode::Off, 10, 0, 255, 40);
         restored.apply_action(10);
         assert_eq!(restored.mode, Mode::Solid);
@@ -598,7 +635,7 @@ mod tests {
                 assert_eq!(bus.writes[index + 1], [0xfd, page]);
             }
             assert_eq!(bus.writes[2], [0, 0]);
-            assert_eq!(bus.writes[3], [1, 150]);
+            assert_eq!(bus.writes[3], [1, led_map::GLOBAL_CURRENT]);
             assert_eq!(bus.writes[8].len(), 25);
             assert!(bus.writes[8][1..].iter().all(|&byte| byte == 0xff));
             assert_eq!(bus.writes[11], [0; 193]);

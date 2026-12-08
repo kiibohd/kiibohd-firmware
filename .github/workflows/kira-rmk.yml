@@ -6,10 +6,12 @@ on:
     tags: ['kira-rmk-v*']
     paths:
       - 'inputclub/keyboards/kira-rmk/**'
+      - 'common/sam4-rmk/**'
       - '.github/workflows/kira-rmk.yml'
   pull_request:
     paths:
       - 'inputclub/keyboards/kira-rmk/**'
+      - 'common/sam4-rmk/**'
       - '.github/workflows/kira-rmk.yml'
 
 permissions:

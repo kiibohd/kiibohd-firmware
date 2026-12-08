@@ -5,6 +5,7 @@
 compile_error!("Use --no-default-features --features sram-qualification for the SRAM image.");
 
 mod keymap;
+#[path = "../../../../common/sam4-rmk/sam4_usb.rs"]
 mod sam4_usb;
 
 use atsam4_hal::{
@@ -36,6 +37,7 @@ use kira_rmk::{
     debounce::Debounce,
     hid_io::{self, REPORT_SIZE, State},
     lighting::{self, CHANNELS, Mode, Sync},
+    vial_rgb,
 };
 use panic_probe as _;
 use paste::paste;

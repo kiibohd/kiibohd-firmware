@@ -1,0 +1,2 @@
+[env]
+KEYBOARD_TOML_PATH = { value = "keyboard.toml", relative = true }
