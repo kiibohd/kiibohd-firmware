@@ -18,6 +18,7 @@ pub mod issi_spi;
 
 #[cfg(feature = "keyscanning")]
 pub mod keyscanning;
+pub mod usb;
 
 pub use atsam4_hal as hal;
 pub use heapless;
@@ -41,14 +42,6 @@ use hal::{
     pac::TC0,
     prelude::*,
     timer::TimerCounter,
-    udp::{
-        usb_device,
-        usb_device::{
-            bus::UsbBusAllocator,
-            device::{UsbDeviceBuilder, UsbDeviceState, UsbVidPid},
-        },
-        UdpBus,
-    },
     watchdog::Watchdog,
 };
 use heapless::{
@@ -57,6 +50,14 @@ use heapless::{
 };
 use kiibohd_hid_io::*;
 use kiibohd_usb::HidCountryCode;
+use usb::{
+    usb_device::{
+        self,
+        bus::UsbBusAllocator,
+        device::{UsbDeviceBuilder, UsbDeviceState, UsbVidPid},
+    },
+    UdpBus,
+};
 
 // ----- Types -----
 
@@ -318,9 +319,9 @@ pub fn usb_init(
     let (kbd_led_producer, kbd_led_consumer) = kbd_led_queue.split();
     let (mouse_producer, mouse_consumer) = mouse_queue.split();
     let (ctrl_producer, ctrl_consumer) = ctrl_queue.split();
-    let mut udp_bus = UdpBus::new(udp, udp_clock, udp_ddm, udp_ddp);
+    let mut udp_bus = hal::udp::UdpBus::new(udp, udp_clock, udp_ddm, udp_ddp);
     udp_bus.remote_wakeup_enabled(true); // Enable hardware support for remote wakeup
-    *usb_bus = Some(UsbBusAllocator::<UdpBus>::new(udp_bus));
+    *usb_bus = Some(UsbBusAllocator::new(UdpBus(udp_bus)));
     let usb_bus = usb_bus.as_ref().unwrap();
     let usb_hid = HidInterface::new(
         usb_bus,
@@ -463,7 +464,7 @@ pub fn usb_process_task(
             UsbDeviceState::Suspend => {
                 // Issue USB Resume if enabled
                 if usb_dev.remote_wakeup_enabled() {
-                    usb_dev.bus().remote_wakeup();
+                    usb_dev.bus().0.remote_wakeup();
                 }
             }
 

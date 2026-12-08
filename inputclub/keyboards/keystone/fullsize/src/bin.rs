@@ -19,7 +19,6 @@ use kiibohd_atsam4s::{
         pdc::ReadDma,
         prelude::*,
         timer::TimerCounterChannel,
-        udp::{usb_device::bus::UsbBusAllocator, usb_device::device::UsbDeviceState, UdpBus},
         watchdog::Watchdog,
     },
     heapless::{
@@ -27,7 +26,9 @@ use kiibohd_atsam4s::{
         spsc::{Consumer, Producer, Queue},
         String,
     },
-    kiibohd_hid_io, kiibohd_usb, LayerState, UsbState,
+    kiibohd_hid_io, kiibohd_usb,
+    usb::{usb_device::bus::UsbBusAllocator, usb_device::device::UsbDeviceState, UdpBus},
+    LayerState, UsbState,
 };
 use rtic_monotonics::systick::prelude::*;
 

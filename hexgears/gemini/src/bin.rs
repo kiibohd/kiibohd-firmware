@@ -19,7 +19,6 @@ use kiibohd_atsam4s::{
         pac::TC0,
         prelude::*,
         timer::TimerCounterChannel,
-        udp::{usb_device::bus::UsbBusAllocator, usb_device::device::UsbDeviceState, UdpBus},
         watchdog::Watchdog,
         ToggleableOutputPin,
     },
@@ -27,7 +26,9 @@ use kiibohd_atsam4s::{
         spsc::{Consumer, Producer, Queue},
         String,
     },
-    kiibohd_usb, LayerState, UsbState,
+    kiibohd_usb,
+    usb::{usb_device::bus::UsbBusAllocator, usb_device::device::UsbDeviceState, UdpBus},
+    LayerState, UsbState,
 };
 use rtic_monotonics::systick_monotonic;
 

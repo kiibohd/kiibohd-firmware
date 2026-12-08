@@ -30,9 +30,10 @@ kll-core = { version = "0.1.9", default-features = false, features = ["defmt"] }
 nb = "1.0"
 panic-probe = { version = "1", features = ["print-defmt"] }
 paste = "1.0"
+usb-device = "0.2.9"
 
 [dependencies.atsam4-hal]
-version = "0.3.1"
+version = "0.6.0"
 default-features = false
 features = ["atsam4s8b", "usb"]
 

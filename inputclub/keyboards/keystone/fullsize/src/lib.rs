@@ -7,7 +7,7 @@
 
 #![no_std]
 
-use kiibohd_atsam4s::hal::{define_pin_map, gpio::*, pac::MATRIX};
+use kiibohd_atsam4s::hal::{define_pin_map, gpio::*};
 use paste::paste;
 
 /// [AUTO GENERATED]

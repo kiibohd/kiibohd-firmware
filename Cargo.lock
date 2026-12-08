@@ -55,21 +55,23 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "atsam4-hal"
-version = "0.3.1"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "240a4892c1747bdb52a350876a0864fe787b29d99cba7fe31619559117207d93"
+checksum = "5265aeda87e34d15086ad4c6148d640c996f1b6090b3ce355db5967288e202e6"
 dependencies = [
  "atsam4s8b-pac",
  "cortex-m",
- "defmt 0.3.101",
+ "defmt 1.2.0",
  "embedded-dma",
  "embedded-hal 0.2.7",
+ "embedded-hal 1.0.0",
+ "embedded-hal-nb",
  "embedded-storage",
  "fugit 0.3.9",
  "fugit-timer",
  "nb 1.1.0",
  "paste",
- "usb-device",
+ "usb-device 0.3.3",
  "void",
 ]
 
@@ -528,6 +530,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "embedded-hal-nb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fba4268c14288c828995299e59b12babdbe170f6c6d73731af1b4648142e8605"
+dependencies = [
+ "embedded-hal 1.0.0",
+ "nb 1.1.0",
+]
+
+[[package]]
 name = "embedded-storage"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -807,6 +819,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hash32"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47d60b12902ba28e2730cd37e95b8c9223af2808df9e902d4df49588d1470606"
+dependencies = [
+ "byteorder",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -826,9 +847,19 @@ checksum = "cdc6457c0eb62c71aac4bc17216026d8410337c4126773b9c5daba343f17964f"
 dependencies = [
  "atomic-polyfill",
  "defmt 0.3.101",
- "hash32",
+ "hash32 0.2.1",
  "rustc_version 0.4.1",
  "spin",
+ "stable_deref_trait",
+]
+
+[[package]]
+name = "heapless"
+version = "0.9.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "411fdef4df93751117bd9ef8caa0e7f99c65dafec5bd84313eb8e2fdd75e32f2"
+dependencies = [
+ "hash32 0.3.1",
  "stable_deref_trait",
 ]
 
@@ -854,7 +885,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ef852cb3e8585087a36f345dbb914720abf263fb122cc9dd0bc12e673f48277"
 dependencies = [
  "defmt 0.3.101",
- "heapless",
+ "heapless 0.7.17",
  "kll-core",
  "log",
  "num_enum 0.5.11",
@@ -1099,7 +1130,7 @@ checksum = "96e75136d593cc206dbbf343052d36364d1f2c06bbfd0fb28ae1696c5d35e5fa"
 dependencies = [
  "defmt 0.3.101",
  "embedded-hal 0.2.7",
- "heapless",
+ "heapless 0.7.17",
  "nb 1.1.0",
 ]
 
@@ -1219,7 +1250,7 @@ dependencies = [
  "defmt-rtt",
  "embedded-hal 0.2.7",
  "fugit 0.3.9",
- "heapless",
+ "heapless 0.7.17",
  "is31fl3743b",
  "kiibohd-hall-effect-keyscanning",
  "kiibohd-hid-io",
@@ -1229,6 +1260,7 @@ dependencies = [
  "nb 1.1.0",
  "panic-probe",
  "paste",
+ "usb-device 0.2.9",
 ]
 
 [[package]]
@@ -1238,7 +1270,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8acbb3b981903c87b49795b2e5505b78c5484eb9442204f82d2809d08aabdf5"
 dependencies = [
  "defmt 0.3.101",
- "heapless",
+ "heapless 0.7.17",
  "kll-core",
  "log",
 ]
@@ -1250,7 +1282,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b71328f47578124261af2e1a5d30cb1ba612dafe172dd032d50e18caeb98ddd7"
 dependencies = [
  "embedded-hal 0.2.7",
- "heapless",
+ "heapless 0.7.17",
  "kiibohd-hall-effect",
  "kiibohd-keyscanning",
  "kll-core",
@@ -1263,7 +1295,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bc6039e079ef28436268e130fcfcc5f03b4f8bbcba5d0fdf758d4030e52ef9d1"
 dependencies = [
  "defmt 0.3.101",
- "heapless",
+ "heapless 0.7.17",
  "hid-io-protocol",
  "kll-core",
  "log",
@@ -1278,7 +1310,7 @@ checksum = "f4aaa4212344303f7415039fdac134c1dc738734c7a803b12c9d9aafb1d62819"
 dependencies = [
  "defmt 0.3.101",
  "embedded-hal 0.2.7",
- "heapless",
+ "heapless 0.7.17",
  "kll-core",
 ]
 
@@ -1289,11 +1321,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65af3654716f0944357226a277f27ac78e1f2106290835e6ed9f01da18407b54"
 dependencies = [
  "defmt 0.3.101",
- "heapless",
+ "heapless 0.7.17",
  "kiibohd-hid-io",
  "kll-core",
  "log",
- "usb-device",
+ "usb-device 0.2.9",
  "usbd-hid",
 ]
 
@@ -1340,7 +1372,7 @@ dependencies = [
  "byteorder",
  "defmt 0.3.101",
  "enum-primitive-derive",
- "heapless",
+ "heapless 0.7.17",
  "kll-hid",
  "log",
  "num-traits",
@@ -2681,6 +2713,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "usb-device"
+version = "0.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "933ddfe67aeea136ba2f65e202de8a5944c3da53639ffc301aabbca2e8b4f06b"
+dependencies = [
+ "defmt 0.3.101",
+ "heapless 0.9.4",
+ "portable-atomic",
+]
+
+[[package]]
 name = "usbd-hid"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2689,7 +2732,7 @@ dependencies = [
  "defmt 0.3.101",
  "serde",
  "ssmarshal",
- "usb-device",
+ "usb-device 0.2.9",
  "usbd-hid-macros",
 ]
 
