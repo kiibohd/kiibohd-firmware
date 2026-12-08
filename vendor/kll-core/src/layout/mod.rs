@@ -436,7 +436,7 @@ impl<
                                 // The results of the query will be another set of TriggerEvents
                                 if self
                                     .off_state_lookups
-                                    .push((guide, u8::from(*cond), cond.index()))
+                                    .push((guide, u8::from(cond), cond.index()))
                                     .is_err()
                                 {
                                     return Err(ProcessError::FailedOffStatePush);
@@ -549,6 +549,7 @@ impl<
 
                 // Lookup ResultGuide
                 if let Some(result_guide) = self.layer_lookup.result_guide(*guide, *offset) {
+                    let combo_len = result_guide.len();
                     // Keeps track of completed conditions inside the combination
                     let mut completed_cond = 0;
 
@@ -584,7 +585,7 @@ impl<
 
                     // Update status position
                     // Check to see if the time_instance is 0, so we can set it
-                    if *offset == 0 && completed_cond != result_guide.len() {
+                    if *offset == 0 && completed_cond != combo_len {
                         *status = StateStatus::ResultPos {
                             time_instance: self.time_instance,
                             event: *event,
@@ -592,7 +593,7 @@ impl<
                         };
                     } else {
                         // Only increment combo if combo has been fully executed/processed
-                        if completed_cond == result_guide.len() {
+                        if completed_cond == combo_len {
                             if let Some(next_pos) =
                                 self.layer_lookup.next_result_combo(*guide, *offset)
                             {
@@ -811,7 +812,7 @@ impl<'a, const LAYOUT_SIZE: usize> LayerLookup<'a, LAYOUT_SIZE> {
         &self,
         (trigger, _result): (u16, u16),
         offset: u16,
-    ) -> Option<&[TriggerCondition]> {
+    ) -> Option<impl ExactSizeIterator<Item = TriggerCondition> + '_> {
         // Determine size of offset combo in the sequence
         let count = self.trigger_guides[trigger as usize + offset as usize] as usize;
         if count == 0 {
@@ -821,11 +822,15 @@ impl<'a, const LAYOUT_SIZE: usize> LayerLookup<'a, LAYOUT_SIZE> {
         // Determine starting position of combo
         let start = trigger as usize + offset as usize + 1;
 
-        // Convert u8 combo list to TriggerCondition list
-        let ptr: *const u8 =
-            self.trigger_guides[start..start + core::mem::size_of::<TriggerCondition>()].as_ptr();
-        let cond = unsafe { core::slice::from_raw_parts(ptr as *const TriggerCondition, count) };
-        Some(cond)
+        let item_size = core::mem::size_of::<TriggerCondition>();
+        let bytes = &self.trigger_guides[start..start + count * item_size];
+        // Each packed entry is emitted by the KLL compiler as a TriggerCondition.
+        // Its byte offset need not satisfy the enum's alignment.
+        Some(
+            bytes
+                .chunks_exact(item_size)
+                .map(|entry| unsafe { entry.as_ptr().cast::<TriggerCondition>().read_unaligned() }),
+        )
     }
 
     /// Retrieves the ResultGuide for a given TriggerGuide:ResultGuide pair
@@ -836,7 +841,7 @@ impl<'a, const LAYOUT_SIZE: usize> LayerLookup<'a, LAYOUT_SIZE> {
         &self,
         (_trigger, result): (u16, u16),
         offset: u16,
-    ) -> Option<&[Capability]> {
+    ) -> Option<impl ExactSizeIterator<Item = Capability> + '_> {
         // Determine size of offset combo in the sequence
         let count = self.result_guides[result as usize + offset as usize] as usize;
         if count == 0 {
@@ -846,11 +851,15 @@ impl<'a, const LAYOUT_SIZE: usize> LayerLookup<'a, LAYOUT_SIZE> {
         // Determine starting position of combo
         let start = result as usize + offset as usize + 1;
 
-        // Convert u8 combo list to Capability list
-        let ptr: *const u8 =
-            self.result_guides[start..start + core::mem::size_of::<Capability>()].as_ptr();
-        let cond = unsafe { core::slice::from_raw_parts(ptr as *const Capability, count) };
-        Some(cond)
+        let item_size = core::mem::size_of::<Capability>();
+        let bytes = &self.result_guides[start..start + count * item_size];
+        // Each packed entry is emitted by the KLL compiler as a Capability.
+        // Its byte offset need not satisfy the enum's alignment.
+        Some(
+            bytes
+                .chunks_exact(item_size)
+                .map(|entry| unsafe { entry.as_ptr().cast::<Capability>().read_unaligned() }),
+        )
     }
 
     /// Determines the next trigger guide combo offset

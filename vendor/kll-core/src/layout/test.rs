@@ -467,22 +467,16 @@ fn basic_init_test() {
         ],
     )] {
         for (index, mapping) in lookup.lookup_guides::<10>(key).iter().enumerate() {
-            let trigger = lookup.trigger_guide(*mapping, 0);
-            let result = lookup.result_guide(*mapping, 0);
-            trace!(
-                "Mapping {:?}  Trigger: {:?}  Result: {:?}",
-                mapping,
-                trigger,
-                result
-            );
-            assert_eq!(
-                trigger.unwrap(),
-                &triggers[index].unwrap()[0..trigger.unwrap().len()],
+            let trigger = lookup.trigger_guide(*mapping, 0).unwrap();
+            let result = lookup.result_guide(*mapping, 0).unwrap();
+            let trigger_len = trigger.len();
+            let result_len = result.len();
+            assert!(
+                trigger.eq(triggers[index].unwrap()[..trigger_len].iter().copied()),
                 "TriggerGuide did not match"
             );
-            assert_eq!(
-                result.unwrap(),
-                &results[index].unwrap()[0..result.unwrap().len()],
+            assert!(
+                result.eq(results[index].unwrap()[..result_len].iter().copied()),
                 "ResultGuide did not match"
             );
         }
