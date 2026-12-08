@@ -64,6 +64,7 @@ pub fn init<
 ///   High-priority scheduled tasks as consistency is more important than speed for scanning
 ///   key states
 ///   Scans one strobe at a time
+///
 /// Returns true after all strobes have been scanned and macros should be processed
 pub fn tc0_irq<
     const CSIZE: usize,
@@ -80,22 +81,21 @@ pub fn tc0_irq<
     // Check for keyscanning interrupt (tcc0)
     if tcc0.clear_interrupt_flags() {
         // Scan one strobe (strobes have already been enabled and allowed to settle)
-        if let Ok((reading, strobe)) = matrix.sense::<Infallible>() {
-            for (i, entry) in reading.iter().enumerate() {
-                for event in entry.trigger_events::<MAX_PER_KEY_EVENTS>(
-                    switch_remap[strobe * RSIZE + i] as usize,
-                    true,
-                ) {
-                    let hidio_event = HidIoEvent::TriggerEvent(event);
+        let Ok((reading, strobe)) = matrix.sense::<Infallible>();
+        for (i, entry) in reading.iter().enumerate() {
+            for event in entry.trigger_events::<MAX_PER_KEY_EVENTS>(
+                switch_remap[strobe * RSIZE + i] as usize,
+                true,
+            ) {
+                let hidio_event = HidIoEvent::TriggerEvent(event);
 
-                    // Enqueue KLL trigger event
-                    let ret = layer_state.process_trigger::<MAX_LAYER_LOOKUP_SIZE>(event);
-                    debug_assert!(ret.is_ok(), "Failed to enqueue: {:?} - {:?}", event, ret);
+                // Enqueue KLL trigger event
+                let ret = layer_state.process_trigger::<MAX_LAYER_LOOKUP_SIZE>(event);
+                debug_assert!(ret.is_ok(), "Failed to enqueue: {:?} - {:?}", event, ret);
 
-                    // Enqueue HID-IO trigger event
-                    if let Err(err) = hidio_intf.process_event(hidio_event) {
-                        defmt::error!("Hidio TriggerEvent Error: {:?}", err);
-                    }
+                // Enqueue HID-IO trigger event
+                if let Err(err) = hidio_intf.process_event(hidio_event) {
+                    defmt::error!("Hidio TriggerEvent Error: {:?}", err);
                 }
             }
         }

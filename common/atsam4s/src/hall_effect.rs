@@ -408,8 +408,7 @@ pub fn adc_irq<
                         }
                         // Next, set the calibrated offset
                         let data_pos = manu_test_data.len() - RSIZE * 2 * 2 + 2;
-                        for (i, byte) in sense.data().raw_offset().to_le_bytes().iter().enumerate()
-                        {
+                        for (i, byte) in sense.raw_offset().to_le_bytes().iter().enumerate() {
                             manu_test_data[data_pos + i + row * 2] = *byte;
                         }
                     }
@@ -445,15 +444,14 @@ pub fn adc_irq<
     }
 
     // Strobe next column
-    if let Ok(strobe) = matrix.next_strobe() {
-        if collect_manu_test_data {
-            // Set next strobe to collect
-            manu_test_data[1] = strobe as u8;
+    let Ok(strobe) = matrix.next_strobe();
+    if collect_manu_test_data {
+        // Set next strobe to collect
+        manu_test_data[1] = strobe as u8;
 
-            // Buffer is ready to send via hidio (full)
-            if manu_test_data.len() + RSIZE * 2 + 2 >= manu_test_data.capacity() {
-                manu_test_data[0] = 1; // Set buffer ready
-            }
+        // Buffer is ready to send via hidio (full)
+        if manu_test_data.len() + RSIZE * 2 + 2 >= manu_test_data.capacity() {
+            manu_test_data[0] = 1; // Set buffer ready
         }
     }
 

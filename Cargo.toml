@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["vendor/kll-core", "vendor/layouts-rs"]
 members = [
     "common/atsam4s",
     "common/xtask",
@@ -12,7 +13,9 @@ members = [
 [patch.crates-io]
 #atsam4-hal = { path = "../atsam4-hal" }
 #atsam4s8b-pac = { path = "../atsam-pac/pac/atsam4s8b" }
-#kll-core = { path = "../kiibohd-core/kll-core" }
+# Remove when a published kll-core release builds on current Rust.
+kll-core = { path = "vendor/kll-core" }
+layouts-rs = { path = "vendor/layouts-rs" }
 #kll-hid = { path = "../kiibohd-core/kll-hid" }
 #kiibohd-keyscanning = { path = "../kiibohd-core/kiibohd-keyscanning" }
 #kiibohd-hall-effect-keyscanning = { path = "../kiibohd-core/kiibohd-hall-effect-keyscanning" }

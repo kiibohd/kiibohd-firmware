@@ -5,7 +5,7 @@
 // http://opensource.org/licenses/MIT>, at your option. This file may not be
 // copied, modified, or distributed except according to those terms.
 
-use const_env::from_env;
+use const_env::env_item;
 
 // ----- Constants -----
 
@@ -128,7 +128,7 @@ pub const SWITCH_REMAP: &[u8] = &[
     94, // C18;R6:107
 ];
 
-#[from_env]
+#[env_item]
 pub const VERGEN_GIT_SEMVER: &str = "N/A";
-#[from_env]
+#[env_item]
 pub const VERGEN_GIT_COMMIT_COUNT: &str = "0";

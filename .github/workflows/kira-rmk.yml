@@ -22,7 +22,7 @@ jobs:
       run:
         working-directory: inputclub/keyboards/kira-rmk
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: thumbv7em-none-eabi
@@ -39,7 +39,7 @@ jobs:
       - run: cargo +nightly build --locked --release --target thumbv7em-none-eabi --no-default-features --features sram-qualification --target-dir target/sram
         env:
           RUSTFLAGS: '-Zlocation-detail=none -Zfmt-debug=none'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: kira-rmk-qualification
           path: |
@@ -54,7 +54,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends binutils-arm-none-eabi
           mkdir -p release
           arm-none-eabi-objcopy -O binary target/thumbv7em-none-eabi/release/kira-rmk release/kira-rmk.bin
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: github.ref_type == 'tag'
         with:
           name: kira-rmk-release
@@ -69,10 +69,10 @@ jobs:
       contents: write
     environment: kira-release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: kira-rmk-release
           path: release

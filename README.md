@@ -20,10 +20,17 @@ rustup default nightly
 rustup target add thumbv7em-none-eabi
 rustup component add llvm-tools-preview
 cargo install cargo-binutils cargo-make flip-link probe-run
+cargo install probe-rs-tools --locked
 ```
 
 It is recommended to default to the nightly compile as there are many experimental features used in dependencies.
 You can also add +nightly instead (e.g. `cargo +nightly build`).
+
+The legacy workspace locks `usbd-hid-descriptors` to 0.6.1 because
+`usbd-hid-macros` 0.6.0 uses an API removed from newer descriptor releases.
+When refreshing the lockfile, keep that version with
+`cargo update -p usbd-hid-descriptors --precise 0.6.1` until the legacy USB stack
+is upgraded. Kira RMK has a separate lockfile and uses its own USB stack.
 
 **NOTE**: It is recommended to use Linux, macOS or WSL for development. Cygwin and native Windows builds are not supported currently.
 

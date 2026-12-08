@@ -10,6 +10,7 @@ use std::env;
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
+use std::process::Command;
 
 use kll_compiler::{Filestore, KllGroups, Layouts};
 
@@ -62,10 +63,19 @@ fn main() {
         hidio_firmware_name
     );
 
-    // Generate vergen info
-    let mut config = vergen::Config::default();
-    *config.git_mut().semver_dirty_mut() = Some("-dirty");
-    vergen::vergen(config).unwrap();
+    // Preserve the legacy firmware's Git version and commit-count fields.
+    if let Some(head) = git(&["rev-parse", "--path-format=absolute", "--git-path", "HEAD"]) {
+        println!("cargo:rerun-if-changed={head}");
+    }
+    if let Some(reference) = git(&["symbolic-ref", "-q", "HEAD"])
+        .and_then(|branch| git(&["rev-parse", "--path-format=absolute", "--git-path", &branch]))
+    {
+        println!("cargo:rerun-if-changed={reference}");
+    }
+    let version = git(&["describe", "--dirty"]).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into());
+    let count = git(&["rev-list", "--count", "HEAD"]).unwrap_or_else(|| "0".into());
+    println!("cargo:rustc-env=VERGEN_GIT_SEMVER={version}");
+    println!("cargo:rustc-env=VERGEN_GIT_COMMIT_COUNT={count}");
 
     // Generate Rust code from KLL files
     let mut filestore = Filestore::new();
@@ -112,4 +122,12 @@ fn main() {
     kll_compiler::emitters::kllcore::verify(&groups).unwrap();
     let outfile = out.join("generated_kll.rs");
     kll_compiler::emitters::kllcore::write(&outfile, &groups, &mut layouts);
+}
+
+fn git(args: &[&str]) -> Option<String> {
+    let output = Command::new("git").args(args).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    Some(String::from_utf8(output.stdout).ok()?.trim().to_owned())
 }

@@ -6,7 +6,7 @@
 // copied, modified, or distributed except according to those terms.
 
 use atsam4_hal::timer::ClockSource;
-use const_env::from_env;
+use const_env::env_item;
 
 #[cfg(feature = "hall-effect")]
 use crate::hall_effect::{AdcClock, SensorMode, SILO_ATSAM4S_LC605_GAIN_4X};
@@ -97,17 +97,17 @@ pub const MAX_PER_KEY_EVENTS: usize = 5;
 #[cfg(not(any(feature = "keyscanning", feature = "hall-effect")))]
 pub const MAX_PER_KEY_EVENTS: usize = 1;
 
-#[from_env]
+#[env_item]
 pub const VID: u16 = 0x1c11;
-#[from_env]
+#[env_item]
 pub const PID: u16 = 0xb04d;
-#[from_env]
+#[env_item]
 pub const USB_MANUFACTURER: &str = "Unknown";
-#[from_env]
+#[env_item]
 pub const USB_PRODUCT: &str = "Kiibohd";
-#[from_env]
+#[env_item]
 pub const HIDIO_DEVICE_NAME: &str = "Kiibohd";
-#[from_env]
+#[env_item]
 pub const HIDIO_DEVICE_VENDOR: &str = "Unknown";
-#[from_env]
+#[env_item]
 pub const HIDIO_FIRMWARE_NAME: &str = "kiibohd-firmware";

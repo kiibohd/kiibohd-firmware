@@ -6,8 +6,6 @@ use std::{
 
 use anyhow::anyhow;
 use duct::cmd;
-use probe_rs::MemoryInterface;
-use probe_rs_cli_util::common_options::ProbeOptions;
 
 const CARGO_TARGET: &str = "thumbv7em-none-eabi";
 const OPENOCD_INTERFACE: &str = "cmsis-dap";
@@ -74,7 +72,7 @@ fn main() -> Result<(), anyhow::Error> {
             swd_speed,
         )?,
         ["gdb-client"] => gdb_client(elf)?,
-        ["sam4-bootloader"] => sam4_bootloader(probe_run_chip)?,
+        ["sam4-bootloader"] => sam4_bootloader(&probe_run_chip)?,
         _ => println!(
             "Cargo workflows
 
@@ -225,25 +223,30 @@ fn gdb_client(elf: PathBuf) -> Result<(), anyhow::Error> {
 ///
 /// This is a common scenario when a debug probe is attached and it prevents
 /// the normal use of internal bootloaders.
-fn sam4_bootloader(probe_run_chip: String) -> Result<(), anyhow::Error> {
-    let common = ProbeOptions {
-        allow_erase_all: false,
-        chip: Some(probe_run_chip),
-        chip_description_path: None,
-        connect_under_reset: false,
-        dry_run: false,
-        probe_selector: None,
-        protocol: None,
-        speed: None,
-    };
-    let mut session = common.simple_attach()?;
-    let mut core = session.core(0)?;
-
+///
+/// Requires probe-rs (--features=cli) v0.21.0 or later.
+fn sam4_bootloader(probe_run_chip: &str) -> Result<(), anyhow::Error> {
     // Disable halt on reset (DEMCR) and other reset debugging
-    core.write_word_32(0xE000EDFC, 0)?;
+    cmd!(
+        "probe-rs",
+        "write",
+        "b32",
+        "0xE000EDFC",
+        "0",
+        format!("--chip={}", probe_run_chip)
+    )
+    .run()?;
 
     // Force nRST (RSTC_CR) - atsam4
-    core.write_word_32(0x400E1400, 0xA500_0008)?;
+    cmd!(
+        "probe-rs",
+        "write",
+        "b32",
+        "0x400E1400",
+        "0xA5000008",
+        format!("--chip={}", probe_run_chip)
+    )
+    .run()?;
 
     Ok(())
 }

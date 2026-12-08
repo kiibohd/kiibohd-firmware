@@ -59,8 +59,10 @@ dkms.conf
 target/
 dist/
 
-# Remove Cargo.lock only for executable targets
+# Track lockfiles for the two firmware workspaces.
 Cargo.lock
+!/Cargo.lock
+!/inputclub/keyboards/kira-rmk/Cargo.lock
 
 # Backup files from rustfmt
 **/*.rs.bk

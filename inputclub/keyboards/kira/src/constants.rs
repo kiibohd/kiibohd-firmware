@@ -5,7 +5,7 @@
 // http://opensource.org/licenses/MIT>, at your option. This file may not be
 // copied, modified, or distributed except according to those terms.
 
-use const_env::from_env;
+use const_env::env_item;
 
 // ----- Constants -----
 
@@ -134,7 +134,7 @@ pub const SWITCH_REMAP: &[u8] = &[
 
 pub const SCAN_PERIOD_US: u32 = 1000 / CSIZE as u32; // Scan all strobes within 1 ms (1000 Hz) for USB
 
-#[from_env]
+#[env_item]
 pub const VERGEN_GIT_SEMVER: &str = "N/A";
-#[from_env]
+#[env_item]
 pub const VERGEN_GIT_COMMIT_COUNT: &str = "0";

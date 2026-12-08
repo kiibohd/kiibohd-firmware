@@ -7,7 +7,6 @@
 
 #![no_std]
 #![no_main]
-#![feature(type_alias_impl_trait)]
 
 use crate::constants::*;
 use keystonetkl::{kll, Pins};
@@ -30,7 +29,9 @@ use kiibohd_atsam4s::{
     },
     kiibohd_hid_io, kiibohd_usb, LayerState, UsbState,
 };
-use rtic_monotonics::systick::*;
+use rtic_monotonics::systick::prelude::*;
+
+systick_monotonic!(Systick, 1_000);
 
 mod constants;
 
@@ -243,9 +244,8 @@ mod app {
             cx.local.usb_bus,
         );
 
-        // Initialize tickless monotonic timer
-        let mono_token = rtic_monotonics::create_systick_token!();
-        Systick::start(cx.core.SYST, MCU_FREQ, mono_token);
+        // Initialize the 1 kHz SysTick monotonic timer
+        Systick::start(cx.core.SYST, MCU_FREQ);
         defmt::trace!("Systick (Monotonic) started");
 
         // Manufacturing test data buffer
@@ -290,8 +290,7 @@ mod app {
     ///   High-priority scheduled tasks as consistency is more important than speed for scanning
     ///   key states
     ///   Scans one strobe at a time
-    #[task(priority = 13, binds = TC0, local = [
-    ], shared = [
+    #[task(priority = 13, binds = TC0, shared = [
         adc,
         tcc0,
     ])]

@@ -16,8 +16,8 @@ path = "src/lib.rs"
 const_env = "0.1"
 cortex-m = "0.7"
 cortex-m-rt = { version = "0.7" }
-defmt = "0.3"
-defmt-rtt = "0.3"
+defmt = "1"
+defmt-rtt = "1"
 embedded-hal = "0.2.7"
 fugit = { version = "0.3", features = ["defmt"] }
 heapless = "0.7"
@@ -28,7 +28,7 @@ kiibohd-hid-io = { version = "0.1", features = ["defmt"] }
 kiibohd-usb = { version = "0.1", features = ["kll-core", "defmt"] }
 kll-core = { version = "0.1", default-features = false, features = ["defmt"] }
 nb = "1.0"
-panic-probe = { version = "0.3", features = ["print-defmt"] }
+panic-probe = { version = "1", features = ["print-defmt"] }
 paste = "1.0"
 
 [dependencies.atsam4-hal]

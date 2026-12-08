@@ -7,7 +7,6 @@
 
 #![no_std]
 #![no_main]
-#![feature(type_alias_impl_trait)]
 
 use crate::constants::*;
 use gemini::{kll, Pins};
@@ -30,7 +29,9 @@ use kiibohd_atsam4s::{
     },
     kiibohd_usb, LayerState, UsbState,
 };
-use rtic_monotonics::systick::*;
+use rtic_monotonics::systick_monotonic;
+
+systick_monotonic!(Systick, 1_000);
 
 mod constants;
 
@@ -192,13 +193,12 @@ mod app {
         // LED Frame Timer
         let mut tcc1 = tc0_chs.ch1;
         tcc1.clock_input(TCC1_DIV);
-        tcc1.start(17_u32.millis()); // 17 ms -> ~60 fps (16.6667 ms)
+        tcc1.start(fugit::TimerDurationU32::<TCC1_FREQ>::millis(17)); // 17 ms -> ~60 fps (16.6667 ms)
         defmt::trace!("TCC1 started - LED Frame Scheduling");
         tcc1.enable_interrupt();
 
-        // Initialize tickless monotonic timer
-        let mono_token = rtic_monotonics::create_systick_token!();
-        Systick::start(cx.core.SYST, MCU_FREQ, mono_token);
+        // Initialize the 1 kHz SysTick monotonic timer
+        Systick::start(cx.core.SYST, MCU_FREQ);
         defmt::trace!("Systick (Monotonic) started");
 
         // Manufacturing test data buffer
