@@ -1151,6 +1151,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiibohd-hid-io"
+version = "0.1.6"
+source = "git+https://github.com/kiibohd/kiibohd-core.git?rev=f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026#f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026"
+
+[[package]]
 name = "kira-rmk"
 version = "0.1.0"
 dependencies = [
@@ -1167,6 +1172,7 @@ dependencies = [
  "embedded-hal 1.0.0",
  "embedded-hal-async",
  "fugit",
+ "kiibohd-hid-io",
  "panic-probe",
  "paste",
  "rmk",

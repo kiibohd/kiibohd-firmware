@@ -27,6 +27,7 @@ required-features = ["firmware"]
 test = false
 
 [dependencies]
+kiibohd-hid-io = { git = "https://github.com/kiibohd/kiibohd-core.git", rev = "f9f89f63e39eb75c3fec63e2c1ff7d234b7bf026", default-features = false }
 embedded-hal-async = "1"
 atsam4-hal = { version = "0.5.1", default-features = false, features = ["atsam4s8b", "embassy-usb", "embassy-time-rtt", "twi-pdc"], optional = true }
 cortex-m = { version = "0.7", features = ["critical-section-single-core"], optional = true }

@@ -1,38 +1,19 @@
 //! Single-report HID-IO framing and Kira control.
 
-pub const REPORT_SIZE: usize = 64;
-pub const REPORT_DESCRIPTOR: &[u8] = &[
-    0x06, 0x1c, 0xff, 0x0a, 0x00, 0x11, 0xa1, 0x01, // HID-IO application
-    0x15, 0x00, 0x26, 0xff, 0x00, 0x75, 0x08, 0x95, 0x40, 0x09, 0x01, 0x91,
-    0x02, // 64-byte output
-    0x09, 0x02, 0x81, 0x02, // 64-byte input
-    0xc0,
-];
+pub use kiibohd_hid_io::single_report::{REPORT_DESCRIPTOR, REPORT_SIZE, Report};
+use kiibohd_hid_io::single_report::{Request, reply, sync};
 
 use crate::lighting::{Lighting, Mode};
 
 const COMMANDS: [u8; 8] = [0, 0, 1, 0, 2, 0, 0x16, 0];
-pub type Report = [u8; REPORT_SIZE];
 
 /// Handle the single-report subset of HID-IO. See the packet layout in
 /// hid-io-core's hid-io-protocol crate. Length includes the two-byte command ID.
 pub fn respond(report: &[u8], state: &mut State) -> Option<Report> {
-    let mut reply = [0; REPORT_SIZE];
-    if report.first() == Some(&0x60) {
-        reply[0] = 0x60;
-        return Some(reply);
-    }
-
-    let [header, length, id_low, id_high, ..] = *report else {
-        return None;
+    let (command, data) = match Request::decode(report)? {
+        Request::Sync => return Some(sync()),
+        Request::Command { id, payload } => (id, payload),
     };
-    let length = usize::from(length);
-    if header != 0 || !(2..=REPORT_SIZE - 2).contains(&length) {
-        return None;
-    }
-
-    let command = u16::from_le_bytes([id_low, id_high]);
-    let data = report.get(4..length + 2)?;
     let (mut ack, mut prefix) = (true, None);
     let status;
     let payload: &[u8] = match (command, data) {
@@ -103,16 +84,7 @@ pub fn respond(report: &[u8], state: &mut State) -> Option<Report> {
         }
     };
 
-    let prefix_len = usize::from(prefix.is_some());
-    let payload_start = 4 + prefix_len;
-    reply[0] = if ack { 0x20 } else { 0x40 };
-    reply[1] = (2 + prefix_len + payload.len()) as u8;
-    reply[2..4].copy_from_slice(&[id_low, id_high]);
-    if let Some(property) = prefix {
-        reply[4] = property;
-    }
-    reply[payload_start..payload_start + payload.len()].copy_from_slice(payload);
-    Some(reply)
+    reply(command, ack, prefix, payload)
 }
 
 #[derive(Clone, Copy)]
