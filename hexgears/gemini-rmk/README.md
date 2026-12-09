@@ -49,3 +49,5 @@ CI checks host line coverage, the compressed Vial definition, Clippy, and both A
 The flash image reserves two 4 KiB erase blocks at `0x0047a000` for Vial. The factory application area ends at `0x0047e000`. The SRAM variant uses volatile configuration and leaves flash untouched during ordinary tests.
 
 HID-IO board command `0x1000` reads lighting/debounce status with payload `00`, sets zone RGB with `01 R G B` or `02 R G B`, and sets debounce with `03 press release` in milliseconds. The default is 5 ms for each edge, and each threshold can be set to 1–50 ms. Payload `04` reads the two LED bus errors. FlashMode is command `0x0016` with an empty payload.
+
+Use the [shared USB release qualification runner](../../tools/README.md) to check USB reset, suspend, host and keyboard wake, and DFU on Linux.

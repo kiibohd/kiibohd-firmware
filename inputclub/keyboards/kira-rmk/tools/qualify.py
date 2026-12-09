@@ -25,10 +25,10 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def hid_descriptor(data):
+def hid_descriptor(data, *, include_output=False):
     """Return the top-level application usages and total input report bits."""
     offset = depth = page = count = size = report_id = 0
-    bits = {}
+    bits, outputs = {}, {}
     usage = None
     applications = []
     while offset < len(data):
@@ -55,10 +55,12 @@ def hid_descriptor(data):
             count = value
         elif tag == 0x80:
             bits[report_id] = bits.get(report_id, 0) + size * count
+        elif tag == 0x90:
+            outputs[report_id] = outputs.get(report_id, 0) + size * count
         elif tag == 0x84:
             report_id = value
     require(depth == 0, "unterminated HID collection")
-    return applications, bits
+    return (applications, bits, outputs) if include_output else (applications, bits)
 
 
 @dataclass
@@ -174,8 +176,10 @@ LIBC = ctypes.CDLL(None, use_errno=True)
 
 
 def usb_ioctl(stream, direction, number, arg):
-    command = (direction << 30) | (ctypes.sizeof(arg) << 16) | (ord("U") << 8) | number
-    result = LIBC.ioctl(stream.fileno(), ctypes.c_ulong(command), ctypes.byref(arg))
+    size = 0 if arg is None else ctypes.sizeof(arg)
+    pointer = None if arg is None else ctypes.byref(arg)
+    command = (direction << 30) | (size << 16) | (ord("U") << 8) | number
+    result = LIBC.ioctl(stream.fileno(), ctypes.c_ulong(command), pointer)
     if result < 0:
         error = ctypes.get_errno()
         raise OSError(error, f"USBFS ioctl {number}: {os.strerror(error)}")
@@ -483,7 +487,12 @@ def main():
             qualify_lock_reports(usb, keyboard, io)
             print("Boot/report protocol selection and control/interrupt lock reports passed.", flush=True)
             if not args.usb_only:
-                qualify_lighting(usb, keyboard, io, args.visual)
+                original_rgb = vial.exchange(b"\x08\x41", 32)[2:8]
+                try:
+                    qualify_lighting(usb, keyboard, io, args.visual)
+                finally:
+                    if original_rgb[:2] != b"\x02\x00":
+                        vial.exchange(b"\x07\x41" + original_rgb, 32)
                 print("Both LED buses, lighting controls, and debounce passed.", flush=True)
             if args.matrix_row:
                 qualify_matrix_row(usb, keyboard)

@@ -6,12 +6,16 @@ on:
     paths:
       - 'hexgears/gemini-rmk/**'
       - 'common/sam4-rmk/**'
+      - 'tools/qualify_usb.py'
+      - 'tools/test_qualify_usb.py'
       - 'inputclub/keyboards/kira-rmk/tools/qualify.py'
       - '.github/workflows/gemini-rmk.yml'
   pull_request:
     paths:
       - 'hexgears/gemini-rmk/**'
       - 'common/sam4-rmk/**'
+      - 'tools/qualify_usb.py'
+      - 'tools/test_qualify_usb.py'
       - 'inputclub/keyboards/kira-rmk/tools/qualify.py'
       - '.github/workflows/gemini-rmk.yml'
 
@@ -32,6 +36,9 @@ jobs:
           components: llvm-tools-preview, rustfmt, clippy
       - run: cargo +stable fmt --all --check
       - run: tools/coverage.sh
+      - name: Test the USB qualification runner
+        working-directory: .
+        run: python3 -m unittest discover -s tools -p test_qualify_usb.py
       - run: xz -dc vial.json.xz | cmp vial.json -
       - run: python3 tools/qualify.py --help
       - run: cargo +stable clippy --locked --release --target thumbv7em-none-eabi -- -D warnings
