@@ -73,8 +73,7 @@ dependencies = [
 [[package]]
 name = "atsam4-hal"
 version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5265aeda87e34d15086ad4c6148d640c996f1b6090b3ce355db5967288e202e6"
+source = "git+https://github.com/atsam-rs/atsam4-hal?rev=d3c5b8ee8138ba657d0534173436d8e3e1a03871#d3c5b8ee8138ba657d0534173436d8e3e1a03871"
 dependencies = [
  "atsam4s8b-pac",
  "cortex-m",

@@ -1,0 +1,48 @@
+name: Kira suspend test signing
+
+on:
+  push:
+    tags: ['kira-rmk-v0.1.1']
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    environment: kira-release
+    defaults:
+      run:
+        working-directory: inputclub/keyboards/kira-rmk
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabi
+          components: llvm-tools-preview
+      - run: cargo build --locked --release --target thumbv7em-none-eabi
+      - name: Create application binary
+        run: |
+          mkdir -p artifact
+          host=$(rustc -vV | awk '/^host:/ {print $2}')
+          "$(rustc --print sysroot)/lib/rustlib/$host/bin/llvm-objcopy" -O binary \
+            target/thumbv7em-none-eabi/release/kira-rmk artifact/kira-rmk.bin
+      - name: Sign the Kira suspend test image
+        env:
+          KIRA_RELEASE_SIGNING_KEY: ${{ secrets.KIRA_RELEASE_SIGNING_KEY }}
+          KIRA_RELEASE_PUBLIC_KEY_HEX: ${{ vars.KIRA_RELEASE_PUBLIC_KEY_HEX }}
+        run: |
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s\n' "$KIRA_RELEASE_SIGNING_KEY" > "$key"
+          unset KIRA_RELEASE_SIGNING_KEY
+          python3 tools/sign-release.py --key "$key" --tag "$GITHUB_REF_NAME" \
+            artifact/kira-rmk.bin artifact/kira-rmk-signed.bin
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: kira-suspend-dfu
+          path: inputclub/keyboards/kira-rmk/artifact/
+          if-no-files-found: error
