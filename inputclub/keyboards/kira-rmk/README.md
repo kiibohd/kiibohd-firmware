@@ -210,3 +210,5 @@ See the [bootloader flashing guide](https://github.com/kiibohd/kiibohd-bootloade
 - [ ] Qualify opt-in BLE NKRO on a BLE keyboard before opening the upstream
   PR. Exercise a chord larger than six keys, release, reconnect, and the
   feature-disabled report format.
+
+Use the [shared USB release qualification runner](../../../tools/README.md) to check USB reset, suspend, host and keyboard wake, and DFU on Linux.

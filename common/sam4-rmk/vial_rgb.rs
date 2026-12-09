@@ -26,7 +26,7 @@ pub fn respond(report: &mut [u8; REPORT_SIZE], lighting: &mut Lighting) {
         }
         (0x08, 0x42) => {
             report[2..].fill(0xff);
-            let effects = Mode::VIAL_IDS.into_iter().filter(|&id| id > mode);
+            let effects = Mode::VIAL_IDS.iter().copied().filter(|&id| id > mode);
             for (slot, id) in report[2..].as_chunks_mut::<2>().0.iter_mut().zip(effects) {
                 *slot = id.to_le_bytes();
             }

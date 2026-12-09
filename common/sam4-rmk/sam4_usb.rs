@@ -1,11 +1,11 @@
 //! Compatibility between the HAL's Embassy USB driver 0.2 and RMK's 0.3 API.
+use super::vial_rgb;
 use atsam4_hal::udp::embassy as hal;
 use core::sync::atomic::{AtomicBool, Ordering};
 use embassy_usb::driver as usb;
 use hal::driver::{
     Bus as _, ControlPipe as _, Driver as _, Endpoint as _, EndpointIn as _, EndpointOut as _,
 };
-use kira_rmk::vial_rgb;
 use rmk::embassy_futures::select::{Either, select};
 
 // RMK owns the 32-byte Vial IN/OUT pair and echoes unsupported RGB commands.
