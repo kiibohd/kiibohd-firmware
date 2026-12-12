@@ -21,6 +21,8 @@ fn main() {
     println!("cargo:rerun-if-changed=project.env");
     dotenvy::from_filename("project.env").ok();
 
+    println!("cargo:rerun-if-env-changed=LINKER_SCRIPT");
+
     // Setup memory map for linker
     let linker_file = &PathBuf::from(env::var_os("TOP_LEVEL").unwrap())
         .join(env::var_os("LINKER_SCRIPT").unwrap());

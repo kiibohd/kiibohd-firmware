@@ -18,6 +18,8 @@ path = "src/bin.rs"
 
 [dependencies]
 const_env = "0.1"
+cortex-m = "0.7"
+cortex-m-rt = { version = "0.7", features = ["set-vtor"] }
 defmt = "1"
 fugit = "0.3"
 kiibohd-atsam4s = { path = "../../../common/atsam4s", features = ["keyscanning"] }

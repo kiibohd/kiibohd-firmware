@@ -51,6 +51,7 @@ pub struct HidioInterface<const H: usize> {
     mcu: Option<String<12>>,
     serial: Option<String<126>>,
     firmware_version: &'static str,
+    flash_request: Option<bool>,
 }
 
 impl<const H: usize> HidioInterface<H> {
@@ -97,7 +98,16 @@ impl<const H: usize> HidioInterface<H> {
             mcu,
             serial,
             firmware_version,
+            flash_request: None,
         }
+    }
+    /// Enable HID-IO flash requests on boards that implement a bootloader handoff.
+    pub fn enable_flash_requests(&mut self) {
+        self.flash_request = Some(false);
+    }
+
+    pub fn take_flash_request(&mut self) -> bool {
+        self.flash_request.as_mut().is_some_and(core::mem::take)
     }
 }
 
@@ -132,6 +142,16 @@ impl<const H: usize> KiibohdCommandInterface<H> for HidioInterface<H> {
 
     fn h0001_firmware_version(&self) -> Option<&str> {
         Some(self.firmware_version)
+    }
+
+    fn h0016_flashmode_cmd(&mut self, _: h0016::Cmd) -> Result<h0016::Ack, h0016::Nak> {
+        let Some(requested) = &mut self.flash_request else {
+            return Err(h0016::Nak {
+                error: h0016::Error::NotSupported,
+            });
+        };
+        *requested = true;
+        Ok(h0016::Ack { scancode: 0 })
     }
 
     fn h0021_pixelsetting_cmd(&mut self, data: h0021::Cmd) -> Result<h0021::Ack, h0021::Nak> {

@@ -1334,6 +1334,8 @@ name = "kira96"
 version = "0.1.1"
 dependencies = [
  "const_env",
+ "cortex-m",
+ "cortex-m-rt",
  "defmt 1.2.0",
  "dotenvy",
  "fugit 0.3.9",

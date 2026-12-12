@@ -243,6 +243,7 @@ mod app {
             pins.udp_ddm,
             pins.udp_ddp,
             cx.local.usb_bus,
+            false,
         );
 
         // Initialize the 1 kHz SysTick monotonic timer

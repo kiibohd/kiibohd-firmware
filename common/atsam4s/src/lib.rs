@@ -290,6 +290,7 @@ pub fn usb_init(
     udp_ddm: Pb10<SysFn>,
     udp_ddp: Pb11<SysFn>,
     usb_bus: &'static mut Option<UsbBusAllocator<UdpBus>>,
+    allow_dfu: bool,
 ) -> (
     UsbDevice,
     HidInterface,
@@ -301,18 +302,22 @@ pub fn usb_init(
 ) {
     // Setup HID-IO interface
     defmt::trace!("HID-IO Interface initialization");
-    let hidio_intf = HidioCommandInterface::new(
-        &[
-            HidIoCommandId::DirectSet,
-            HidIoCommandId::GetInfo,
-            HidIoCommandId::ManufacturingTest,
-            HidIoCommandId::PixelSetting,
-            HidIoCommandId::SupportedIds,
-            HidIoCommandId::TestPacket,
-        ],
-        HidioInterface::<MESSAGE_LEN>::new(chip, Some(serial_number.clone()), firmware_version),
-    )
+    let mut ids = heapless::Vec::<_, ID_LEN>::from_slice(&[
+        HidIoCommandId::DirectSet,
+        HidIoCommandId::GetInfo,
+        HidIoCommandId::ManufacturingTest,
+        HidIoCommandId::PixelSetting,
+        HidIoCommandId::SupportedIds,
+        HidIoCommandId::TestPacket,
+    ])
     .unwrap();
+    let mut interface =
+        HidioInterface::<MESSAGE_LEN>::new(chip, Some(serial_number.clone()), firmware_version);
+    if allow_dfu {
+        ids.push(HidIoCommandId::FlashMode).unwrap();
+        interface.enable_flash_requests();
+    }
+    let hidio_intf = HidioCommandInterface::new(&ids, interface).unwrap();
 
     // Setup USB
     defmt::trace!("UDP initialization");

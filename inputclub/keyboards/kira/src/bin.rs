@@ -15,7 +15,7 @@ use kiibohd_atsam4s::{
     hal::{
         clock::{Enabled, MainClock, SlowClock, Tc0Clock, Tc1Clock},
         gpio::*,
-        pac::TC0,
+        pac::{GPBR, TC0},
         prelude::*,
         timer::TimerCounterChannel,
         watchdog::Watchdog,
@@ -30,7 +30,7 @@ use kiibohd_atsam4s::{
     LayerState, UsbState,
 };
 use kira96::{kll, Pins};
-use rtic_monotonics::systick_monotonic;
+use rtic_monotonics::systick::prelude::*;
 
 systick_monotonic!(Systick, 1_000);
 
@@ -85,6 +85,7 @@ mod app {
     //
     #[local]
     struct Local {
+        backup: GPBR,
         ctrl_producer: Producer<'static, kiibohd_usb::CtrlState, CTRL_QUEUE_SIZE>,
         debug_led: Pb0<Output<PushPull>>,
         kbd_led_consumer: Consumer<'static, kiibohd_usb::LedState, KBD_LED_QUEUE_SIZE>,
@@ -216,12 +217,13 @@ mod app {
             pins.udp_ddm,
             pins.udp_ddp,
             cx.local.usb_bus,
+            true,
         );
 
         // LED Frame Timer
         let mut tcc1 = tc0_chs.ch1;
         tcc1.clock_input(TCC1_DIV);
-        tcc1.start(fugit::TimerDurationU32::<TCC1_FREQ>::millis(17)); // 17 ms -> ~60 fps (16.6667 ms)
+        tcc1.start(::fugit::TimerDurationU32::<TCC1_FREQ>::millis(17)); // 17 ms -> ~60 fps (16.6667 ms)
         defmt::trace!("TCC1 started - LED Frame Scheduling");
         tcc1.enable_interrupt();
 
@@ -239,6 +241,7 @@ mod app {
                 usb_hid,
             },
             Local {
+                backup: cx.device.GPBR,
                 ctrl_producer,
                 debug_led: pins.debug_led,
                 kbd_led_consumer,
@@ -416,6 +419,18 @@ mod app {
     #[task(priority = 12, binds = TWI1)]
     fn twi1(_: twi1::Context) {}
 
+    #[task(priority = 9, local = [backup])]
+    async fn enter_dfu(cx: enter_dfu::Context) {
+        // Allow the host to receive the HID-IO acknowledgement before reset.
+        Systick::delay(50_u32.millis()).await;
+        let marker = *b"\xff\x00\x7fRESET TO LOADER\x7f\x00\xff\x00\x00\x00";
+        for (register, word) in cx.local.backup.gpbr.iter().zip(marker.chunks_exact(4)) {
+            let bits = u32::from_le_bytes(word.try_into().unwrap());
+            unsafe { register.write_with_zero(|w| w.bits(bits)) };
+        }
+        cortex_m::peripheral::SCB::sys_reset();
+    }
+
     /// USB Device Interupt
     #[task(priority = 14, binds = UDP, shared = [
         hidio_intf,
@@ -430,6 +445,9 @@ mod app {
         // Poll USB endpoints
         (usb_dev, usb_hid, hidio_intf).lock(|usb_dev, usb_hid, hidio_intf| {
             kiibohd_atsam4s::udp_irq(usb_dev, usb_hid, hidio_intf);
+            if hidio_intf.mut_interface().take_flash_request() {
+                let _ = enter_dfu::spawn();
+            }
         });
     }
 }
