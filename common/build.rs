@@ -15,6 +15,14 @@ use std::process::Command;
 use kll_compiler::{Filestore, KllGroups, Layouts};
 
 fn main() {
+    build(|filestore, basemap, defaults, out, mut layouts| {
+        let groups = KllGroups::new(filestore, &[], &[basemap], &defaults, &[]);
+        kll_compiler::emitters::kllcore::verify(&groups).unwrap();
+        kll_compiler::emitters::kllcore::write(&out, &groups, &mut layouts);
+    });
+}
+
+pub fn build(generate: impl FnOnce(&Filestore, PathBuf, Vec<PathBuf>, PathBuf, Layouts)) {
     println!("cargo:rerun-if-changed=build.rs");
 
     // Read variables from project.env
@@ -116,17 +124,14 @@ fn main() {
 
     // Retrieve layouts
     let layouts_path = PathBuf::from(env::var_os("TOP_LEVEL").unwrap()).join("common/layouts");
-    let mut layouts = Layouts::from_dir(layouts_path);
-
-    // TODO Handle layers
-    //      Figure out how to merge files
-    //      Figure out how to pass multiple layers
-    let groups = KllGroups::new(&filestore, &[], &[basemap_file], &defaultmap_files, &[]);
-
-    // Verify and generate rust
-    kll_compiler::emitters::kllcore::verify(&groups).unwrap();
-    let outfile = out.join("generated_kll.rs");
-    kll_compiler::emitters::kllcore::write(&outfile, &groups, &mut layouts);
+    let layouts = Layouts::from_dir(layouts_path);
+    generate(
+        &filestore,
+        basemap_file,
+        defaultmap_files,
+        out.join("generated_kll.rs"),
+        layouts,
+    );
 }
 
 fn git(args: &[&str]) -> Option<String> {

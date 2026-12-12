@@ -73,6 +73,7 @@ define_pin_map! {
     pin udp_ddp = b11<SysFn, into_system_function>,
 }
 
+pub mod lighting_store;
 mod matrix_map;
 
 pub use matrix_map::{SWITCH_REMAP, matrix_position};

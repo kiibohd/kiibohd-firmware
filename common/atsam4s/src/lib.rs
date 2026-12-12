@@ -212,6 +212,7 @@ pub fn initial_init(
     TimerCounterChannels,
     RealTimeTimer,
     Ports,
+    hal::pac::EFC0,
 ) {
     defmt::info!(">>>> Initializing <<<<");
 
@@ -272,7 +273,7 @@ pub fn initial_init(
     rtt.enable_alarm_interrupt();
     defmt::trace!("RTT Timer started");
 
-    (wdt, clocks, chip, tc0_chs, rtt, gpio_ports)
+    (wdt, clocks, chip, tc0_chs, rtt, gpio_ports, efc.free().0)
 }
 
 /// USB descriptor and HID-IO identification strings for one board.
@@ -405,6 +406,7 @@ pub fn macro_process_task<const CSIZE: usize, const MSIZE: usize, MATRIX>(
     _mouse_producer: &mut Producer<'static, kiibohd_usb::MouseState, MOUSE_QUEUE_SIZE>,
     layer_state: &mut LayerState,
     matrix: &mut MATRIX,
+    mut run_board_action: impl FnMut(kll_core::CapabilityRun, &mut LayerState) -> bool,
 ) where
     MATRIX: kiibohd_keyscanning::KeyScanning<MAX_PER_KEY_EVENTS>,
 {
@@ -413,35 +415,30 @@ pub fn macro_process_task<const CSIZE: usize, const MSIZE: usize, MATRIX>(
         matrix.generate_events(index)
     });
 
-    // Finalize triggers to generate CapabilityRun events
-    for cap_run in layer_state.finalize_triggers::<MAX_LAYER_LOOKUP_SIZE>() {
-        match cap_run {
-            kll_core::CapabilityRun::NoOp { .. } => {}
-            kll_core::CapabilityRun::HidKeyboard { .. }
-            | kll_core::CapabilityRun::HidKeyboardState { .. } => {
-                if kiibohd_usb::enqueue_keyboard_event(cap_run, kbd_producer).is_err() {
-                    defmt::warn!("KBD_QUEUE_SIZE too small");
+    // Drain any synchronous layer transitions before advancing the scan clock.
+    // Their zero-delay results belong to this same scan.
+    for _ in 0..MAX_LAYERS {
+        let mut emitted_trigger = false;
+        for cap_run in layer_state.finalize_triggers::<MAX_LAYER_LOOKUP_SIZE>() {
+            match cap_run {
+                kll_core::CapabilityRun::NoOp { .. } => {}
+                kll_core::CapabilityRun::HidKeyboard { .. }
+                | kll_core::CapabilityRun::HidKeyboardState { .. } => {
+                    if kiibohd_usb::enqueue_keyboard_event(cap_run, kbd_producer).is_err() {
+                        defmt::warn!("KBD_QUEUE_SIZE too small");
+                    }
                 }
-            }
-            kll_core::CapabilityRun::HidProtocol { .. } => {}
-            kll_core::CapabilityRun::HidConsumerControl { .. }
-            | kll_core::CapabilityRun::HidSystemControl { .. } => {
-                if kiibohd_usb::enqueue_ctrl_event(cap_run, ctrl_producer).is_err() {
-                    defmt::warn!("CTRL_QUEUE_SIZE too small");
+                kll_core::CapabilityRun::HidConsumerControl { .. }
+                | kll_core::CapabilityRun::HidSystemControl { .. } => {
+                    if kiibohd_usb::enqueue_ctrl_event(cap_run, ctrl_producer).is_err() {
+                        defmt::warn!("CTRL_QUEUE_SIZE too small");
+                    }
                 }
+                action => emitted_trigger |= run_board_action(action, layer_state),
             }
-            /*
-            kll_core::CapabilityRun::McuFlashMode { .. } => {}
-            kll_core::CapabilityRun::HidioOpenUrl { .. }
-            | kll_core::CapabilityRun::HidioUnicodeString { .. }
-            | kll_core::CapabilityRun::HidioUnicodeState { .. } => {}
-            kll_core::CapabilityRun::LayerClear { .. }
-            | kll_core::CapabilityRun::LayerRotate { .. }
-            | kll_core::CapabilityRun::LayerState { .. } => {}
-            */
-            _ => {
-                panic!("{:?} is unsupported by this keyboard", cap_run);
-            }
+        }
+        if !emitted_trigger {
+            break;
         }
     }
 

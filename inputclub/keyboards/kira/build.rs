@@ -1,1 +1,29 @@
-../../../common/build.rs
+use std::{fs, path::Path};
+
+use kll_compiler::emitters::kllcore::{KllCoreData, resolve_layers_with_layout};
+
+#[allow(dead_code)]
+#[path = "../../../common/build.rs"]
+mod shared;
+
+fn main() {
+    shared::build(|files, basemap, _, out, mut layouts| {
+        const CHORD: &str = "factory-control-chord.kll";
+        const CONTROL: &str = "layer.1.kll";
+        for file in [CHORD, CONTROL] {
+            println!("cargo:rerun-if-changed={file}");
+        }
+        let default = fs::read_to_string(Path::new(CHORD)).unwrap();
+        let control = fs::read_to_string(Path::new(CONTROL)).unwrap();
+        let mut layers = resolve_layers_with_layout(
+            &files.get_file(&basemap),
+            &kll_compiler::parse(&default).unwrap().into_struct(),
+            &[kll_compiler::parse(&control).unwrap().into_struct()],
+            &layouts.get_layout("base/base.json"),
+        )
+        .expect("resolve the Kira factory control layer against its matrix map");
+        KllCoreData::new(&mut layers, &mut layouts)
+            .rust(&out)
+            .unwrap();
+    });
+}

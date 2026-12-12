@@ -30,12 +30,15 @@ jobs:
         with:
           targets: thumbv7em-none-eabi,x86_64-unknown-linux-gnu
           components: llvm-tools-preview
-      - name: Kira RTIC matrix map coverage
-        run: inputclub/keyboards/kira/tools/test_matrix_map.sh
       - uses: cargo-bins/cargo-binstall@v1.29.0
       - run: cargo binstall --no-confirm cargo-make
       - name: Cargo Make Check
         run: cargo make check
+      - name: Kira RTIC host tests and coverage
+        run: |
+          generated=$(find target/thumbv7em-none-eabi -path '*/kira96-*/out/generated_kll.rs' -print -quit)
+          test -n "$generated"
+          inputclub/keyboards/kira/tools/test_host.sh "$generated"
 
   build:
     outputs:

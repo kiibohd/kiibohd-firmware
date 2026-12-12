@@ -34,9 +34,10 @@ use kiibohd_atsam4s::{
     },
     kiibohd_hid_io::{self, Commands, h0051},
     kiibohd_usb,
+    kll_core::{CapabilityEvent, CapabilityRun, StorageOperation, TriggerEvent, hid::Protocol},
     usb::{UdpBus, usb_device::bus::UsbBusAllocator, usb_device::device::UsbDeviceState},
 };
-use kira96::{Pins, kll};
+use kira96::{Pins, kll, lighting_store::LightingStore};
 use rtic_monotonics::systick::prelude::*;
 
 #[cfg(feature = "sram-qualification")]
@@ -92,6 +93,8 @@ mod app {
     struct Shared {
         hidio_intf: kiibohd_atsam4s::HidioCommandInterface,
         layer_state: kiibohd_atsam4s::LayerState,
+        storage_request: Option<StorageOperation>,
+        protocol_request: Option<Protocol>,
         lock_leds: u8,
         matrix: Matrix,
         usb_dev: kiibohd_atsam4s::UsbDevice,
@@ -113,6 +116,7 @@ mod app {
         led_shutdown: Pa15<Output<PushPull>>,
         led_reset: Pa17<Output<PushPull>>,
         lighting: kira96::lighting::Lighting,
+        lighting_store: Option<LightingStore<kiibohd_atsam4s::hal::efc::Efc>>,
         phase: u32,
         led_test_start: Option<u32>,
         led_enabled: bool,
@@ -141,22 +145,23 @@ mod app {
             usb_bus: Option<UsbBusAllocator<UdpBus>> = None,
     ])]
     fn init(cx: init::Context) -> (Shared, Local) {
-        let (wdt, mut clocks, chip, mut tc0_chs, rtt, gpio_ports) = kiibohd_atsam4s::initial_init(
-            cx.device.CHIPID,
-            cx.device.EFC0,
-            cx.device.PIOA,
-            cx.device.PIOB,
-            cx.device.PMC,
-            cx.device.RTT,
-            &cx.device.SUPC,
-            cx.device.TC0,
-            cx.device.WDT,
-            MainClock::Crystal12Mhz,
-            SlowClock::RcOscillator32Khz,
-            cx.local.serial_number,
-            VERGEN_GIT_COMMIT_COUNT.parse().unwrap(),
-            !cfg!(feature = "sram-qualification"),
-        );
+        let (wdt, mut clocks, chip, mut tc0_chs, rtt, gpio_ports, efc0) =
+            kiibohd_atsam4s::initial_init(
+                cx.device.CHIPID,
+                cx.device.EFC0,
+                cx.device.PIOA,
+                cx.device.PIOB,
+                cx.device.PMC,
+                cx.device.RTT,
+                &cx.device.SUPC,
+                cx.device.TC0,
+                cx.device.WDT,
+                MainClock::Crystal12Mhz,
+                SlowClock::RcOscillator32Khz,
+                cx.local.serial_number,
+                VERGEN_GIT_COMMIT_COUNT.parse().unwrap(),
+                !cfg!(feature = "sram-qualification"),
+            );
 
         // Setup pins
         let mut pins = Pins::new(gpio_ports, &cx.device.MATRIX);
@@ -303,11 +308,33 @@ mod app {
         Systick::start(cx.core.SYST, MCU_FREQ);
         defmt::trace!("Systick (Monotonic) started");
 
+        let mut lighting = kira96::lighting::Lighting::default();
+        let mut lighting_store = if cfg!(feature = "sram-qualification") {
+            None
+        } else {
+            // The RTIC linker reserves this dedicated 8 KiB region below the
+            // RMK settings. SRAM qualification never creates a writable view.
+            let flash =
+                unsafe { core::slice::from_raw_parts_mut(0x0047_8000 as *mut u32, 8192 / 4) };
+            Some(LightingStore::new(kiibohd_atsam4s::hal::efc::Efc::new(
+                efc0, flash,
+            )))
+        };
+        if let Some(store) = lighting_store.as_mut() {
+            match store.load() {
+                Ok(Some(bytes)) => lighting.restore_settings(&bytes),
+                Ok(None) => {}
+                Err(_) => defmt::warn!("Could not load Kira lighting settings"),
+            }
+        }
+
         // Manufacturing test data buffer
         (
             Shared {
                 hidio_intf,
                 layer_state,
+                storage_request: None,
+                protocol_request: None,
                 lock_leds: 0,
                 matrix,
                 usb_dev,
@@ -321,7 +348,8 @@ mod app {
                 led1: led::Controller::new(Is31fl3733::new(twi1, 0x50, 150, Sync::Slave)),
                 led_shutdown: pins.issi_sdb,
                 led_reset: pins.issi_reset,
-                lighting: Default::default(),
+                lighting,
+                lighting_store,
                 phase: 0,
                 led_test_start: None,
                 led_enabled: false,
@@ -414,10 +442,32 @@ mod app {
     /// Frames are skipped if the previous frame is still processing.
     #[task(
         priority = 8,
-        shared = [usb_dev, lock_leds, hidio_intf],
-        local = [led0, led1, led_shutdown, led_reset, lighting, phase, led_test_start, led_enabled]
+        shared = [usb_dev, lock_leds, hidio_intf, storage_request],
+        local = [led0, led1, led_shutdown, led_reset, lighting, lighting_store, phase, led_test_start, led_enabled]
     )]
     async fn led_frame_process(mut cx: led_frame_process::Context) {
+        if let Some(request) = cx.shared.storage_request.lock(Option::take) {
+            match (request, cx.local.lighting_store.as_mut()) {
+                (StorageOperation::Defaults, _) => {
+                    cx.local.lighting.apply_action(7);
+                    *cx.local.phase = 0;
+                }
+                (StorageOperation::Load, Some(store)) => match store.load() {
+                    Ok(Some(bytes)) => {
+                        cx.local.lighting.restore_settings(&bytes);
+                        *cx.local.phase = 0;
+                    }
+                    Ok(None) => {}
+                    Err(_) => defmt::warn!("Could not load Kira lighting settings"),
+                },
+                (StorageOperation::Save, Some(store)) => {
+                    if store.save(cx.local.lighting.settings()).is_err() {
+                        defmt::warn!("Could not save Kira lighting settings");
+                    }
+                }
+                _ => {}
+            }
+        }
         if cx.shared.usb_dev.lock(|usb| usb.state()) != UsbDeviceState::Configured {
             if *cx.local.led_enabled {
                 cx.local.led_shutdown.set_low().unwrap();
@@ -576,9 +626,14 @@ mod app {
         hidio_intf,
         layer_state,
         lock_leds,
+        storage_request,
+        protocol_request,
         matrix,
     ])]
-    async fn macro_process(cx: macro_process::Context) {
+    async fn macro_process(mut cx: macro_process::Context) {
+        let mut storage = None;
+        let mut protocol = None;
+        let mut flash = false;
         (cx.shared.layer_state, cx.shared.matrix).lock(|layer_state, matrix| {
             // Query HID LED Events
             (cx.shared.hidio_intf, cx.shared.lock_leds).lock(|hidio_intf, locks| {
@@ -601,8 +656,60 @@ mod app {
                 cx.local.mouse_producer,
                 layer_state,
                 &mut LogicalMatrix(matrix),
+                |action, layers| {
+                    match action {
+                        CapabilityRun::LayerState {
+                            state,
+                            layer,
+                            layer_state,
+                        } => {
+                            let active = match state {
+                                CapabilityEvent::Initial => true,
+                                CapabilityEvent::Last => false,
+                                _ => return false,
+                            };
+                            let transition = layers.set_layer_flag(layer, layer_state, active);
+                            if transition == TriggerEvent::None {
+                                return false;
+                            }
+                            if layers
+                                .process_trigger::<MAX_LAYER_LOOKUP_SIZE>(transition)
+                                .is_err()
+                            {
+                                defmt::warn!("Could not queue KLL layer transition");
+                                return false;
+                            }
+                            return true;
+                        }
+                        CapabilityRun::McuFlashMode {
+                            state: CapabilityEvent::Initial,
+                        } => flash = true,
+                        CapabilityRun::StorageControl {
+                            state: CapabilityEvent::Initial,
+                            operation,
+                        } => storage = Some(operation),
+                        CapabilityRun::HidProtocol {
+                            state: CapabilityEvent::Initial,
+                            mode,
+                        } => protocol = Some(mode),
+                        _ => {}
+                    }
+                    false
+                },
             );
         });
+
+        if storage.is_some() {
+            cx.shared.storage_request.lock(|pending| *pending = storage);
+        }
+        if protocol.is_some() {
+            cx.shared
+                .protocol_request
+                .lock(|pending| *pending = protocol);
+        }
+        if flash {
+            let _ = enter_dfu::spawn();
+        }
 
         // Schedule USB processing
         if usb_process::spawn().is_err() {
@@ -619,11 +726,27 @@ mod app {
     ], shared = [
         usb_dev,
         usb_hid,
+        protocol_request,
     ])]
-    async fn usb_process(cx: usb_process::Context) {
+    async fn usb_process(mut cx: usb_process::Context) {
+        let protocol = cx.shared.protocol_request.lock(Option::take);
         let usb_dev = cx.shared.usb_dev;
         let usb_hid = cx.shared.usb_hid;
         (usb_hid, usb_dev).lock(|usb_hid, usb_dev| {
+            if let Some(protocol) = protocol {
+                use kiibohd_usb::{HidProtocolMode, ProtocolModeConfig};
+                let boot = match protocol {
+                    Protocol::Boot => true,
+                    Protocol::Application => false,
+                    Protocol::Toggle => usb_hid.get_kbd_protocol_mode() != HidProtocolMode::Boot,
+                };
+                let (mode, config) = if boot {
+                    (HidProtocolMode::Boot, ProtocolModeConfig::ForceBoot)
+                } else {
+                    (HidProtocolMode::Report, ProtocolModeConfig::ForceReport)
+                };
+                usb_hid.set_kbd_protocol_mode(mode, config);
+            }
             kiibohd_atsam4s::usb_process_task(
                 usb_dev,
                 usb_hid,

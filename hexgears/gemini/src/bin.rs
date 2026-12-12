@@ -98,7 +98,7 @@ mod app {
             usb_bus: Option<UsbBusAllocator<UdpBus>> = None,
     ])]
     fn init(cx: init::Context) -> (Shared, Local) {
-        let (wdt, clocks, chip, mut tc0_chs, rtt, gpio_ports) = kiibohd_atsam4s::initial_init(
+        let (wdt, clocks, chip, mut tc0_chs, rtt, gpio_ports, _efc) = kiibohd_atsam4s::initial_init(
             cx.device.CHIPID,
             cx.device.EFC0,
             cx.device.PIOA,
@@ -351,6 +351,15 @@ mod app {
                 cx.local.mouse_producer,
                 layer_state,
                 matrix,
+                |action, _| {
+                    if !matches!(
+                        action,
+                        kiibohd_atsam4s::kll_core::CapabilityRun::HidProtocol { .. }
+                    ) {
+                        panic!("{:?} is unsupported by this keyboard", action);
+                    }
+                    false
+                },
             );
         });
 

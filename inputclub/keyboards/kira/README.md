@@ -10,8 +10,10 @@ For the RMK build and Kira hardware qualification, see the
 
 Use the [original C Kira build configuration][c-kira] and its KLL layers as the
 behavioral reference. This build keeps RTIC for matrix, USB, and lighting
-scheduling. The application starts at `0x00404000` and can occupy 472 KiB.
-The regions above it are reserved for application settings and bootloader metadata.
+scheduling. The application starts at `0x00404000` and can occupy 464 KiB. RTIC lighting
+settings use two 4 KiB sectors at `0x00478000–0x00479fff`, below the RMK settings
+and the bootloader journal. RTIC release images stop before these sectors.
+A larger image from another firmware can overwrite them.
 
 | Area | Qualification required for parity |
 | --- | --- |
@@ -24,8 +26,12 @@ The regions above it are reserved for application settings and bootloader metada
 
 The RTIC port is in progress. It submits PWM frames to both IS31FL3733
 controllers with TWI PDC, uses the Kira Wave renderer at startup, and drives the
-lock LEDs from USB reports. KLL animation and factory layer bindings are still
-in progress.
+lock LEDs from USB reports. Right Ctrl + Right Shift activates the factory
+Control layer from `layer.1.kll`. F10 restores lighting defaults in memory, F11
+loads saved settings, and F12 saves. The store verifies each new record while
+retaining the previous record in the other sector. SRAM qualification leaves
+flash settings untouched. The factory Lighting layer and C KLL animation and
+fade behavior are still in progress.
 
 ### Running the hardware smoke test
 
