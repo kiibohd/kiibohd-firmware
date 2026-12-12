@@ -104,7 +104,7 @@ def main():
     bus, address = (int(attribute(device, field)) for field in ("busnum", "devnum"))
     node = Path(f"/dev/bus/usb/{bus:03}/{address:03}")
     with node.open("r+b", buffering=0) as usb, claim(usb, hid):
-        io = RawHid(usb, hid)
+        io = RawHid(usb, hid, allow_short_reply=True)
         supported = hidio(io, 0)
         require(len(supported) % 2 == 0 and any(
             supported[i:i + 2] == b"\x16\x00" for i in range(0, len(supported), 2)
