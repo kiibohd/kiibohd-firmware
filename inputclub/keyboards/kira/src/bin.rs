@@ -110,6 +110,7 @@ mod app {
         led0: Led0,
         led1: Led1,
         led_shutdown: Pa15<Output<PushPull>>,
+        led_reset: Pa17<Output<PushPull>>,
         lighting: kira96::lighting::Lighting,
         phase: u32,
         led_enabled: bool,
@@ -152,6 +153,7 @@ mod app {
             SlowClock::RcOscillator32Khz,
             cx.local.serial_number,
             VERGEN_GIT_COMMIT_COUNT.parse().unwrap(),
+            !cfg!(feature = "sram-qualification"),
         );
 
         // Setup pins
@@ -260,7 +262,7 @@ mod app {
         let (
             usb_dev,
             usb_hid,
-            hidio_intf,
+            mut hidio_intf,
             ctrl_producer,
             kbd_led_consumer,
             kbd_producer,
@@ -282,6 +284,11 @@ mod app {
             KIRA_IDENTITY,
             true,
         );
+
+        hidio_intf
+            .mut_interface()
+            .led_buffer
+            .truncate(2 * is31fl3733::CHANNELS);
 
         // LED Frame Timer
         let mut tcc1 = tc0_chs.ch1;
@@ -311,6 +318,7 @@ mod app {
                 led0: led::Controller::new(Is31fl3733::new(twi0, 0x50, 150, Sync::Master)),
                 led1: led::Controller::new(Is31fl3733::new(twi1, 0x50, 150, Sync::Slave)),
                 led_shutdown: pins.issi_sdb,
+                led_reset: pins.issi_reset,
                 lighting: Default::default(),
                 phase: 0,
                 led_enabled: false,
@@ -403,8 +411,8 @@ mod app {
     /// Frames are skipped if the previous frame is still processing.
     #[task(
         priority = 8,
-        shared = [usb_dev, lock_leds],
-        local = [led0, led1, led_shutdown, lighting, phase, led_enabled]
+        shared = [usb_dev, lock_leds, hidio_intf],
+        local = [led0, led1, led_shutdown, led_reset, lighting, phase, led_enabled]
     )]
     async fn led_frame_process(mut cx: led_frame_process::Context) {
         if cx.shared.usb_dev.lock(|usb| usb.state()) != UsbDeviceState::Configured {
@@ -421,12 +429,58 @@ mod app {
             Systick::delay(2_u32.millis()).await;
             *cx.local.led_enabled = true;
         }
-        cx.local.lighting.locks = cx.shared.lock_leds.lock(|locks| *locks);
-        let [left, right] = cx.local.lighting.frames(*cx.local.phase);
-        *cx.local.phase = cx
-            .local
-            .phase
-            .wrapping_add(64 + u32::from(cx.local.lighting.speed) * 4);
+        use kiibohd_atsam4s::kiibohd_hid_io::h0021::args::Control;
+
+        let (control, hard_reset, soft_reset, direct_frame) = cx.shared.hidio_intf.lock(|hidio| {
+            let interface = hidio.mut_interface();
+            let control = interface.led_control.control;
+            let hard_reset = core::mem::take(&mut interface.led_control.hard_reset);
+            let soft_reset = core::mem::take(&mut interface.led_control.soft_reset);
+            let next = core::mem::take(&mut interface.led_control.next_frame);
+            let direct_frame =
+                if control == Control::EnableStart || (control == Control::EnablePause && next) {
+                    let mut frames = [[0; is31fl3733::CHANNELS]; 2];
+                    for (frame, pixels) in frames.iter_mut().zip(
+                        interface
+                            .led_buffer
+                            .as_chunks::<{ is31fl3733::CHANNELS }>()
+                            .0,
+                    ) {
+                        frame.copy_from_slice(pixels);
+                    }
+                    Some(frames)
+                } else {
+                    None
+                };
+            (control, hard_reset, soft_reset, direct_frame)
+        });
+        if hard_reset {
+            cx.local.led_shutdown.set_low().unwrap();
+            cx.local.led_reset.set_high().unwrap();
+            Systick::delay(1_u32.millis()).await;
+            cx.local.led_reset.set_low().unwrap();
+            cx.local.led_shutdown.set_high().unwrap();
+            Systick::delay(2_u32.millis()).await;
+        }
+        if hard_reset || soft_reset {
+            cx.local.led0.invalidate();
+            cx.local.led1.invalidate();
+        }
+
+        let [left, right] = match (control, direct_frame) {
+            (Control::Disable, _) => {
+                cx.local.lighting.locks = cx.shared.lock_leds.lock(|locks| *locks);
+                let frames = cx.local.lighting.frames(*cx.local.phase);
+                *cx.local.phase = cx
+                    .local
+                    .phase
+                    .wrapping_add(64 + u32::from(cx.local.lighting.speed) * 4);
+                frames
+            }
+            (_, Some(frames)) => frames,
+            (_, None) if hard_reset || soft_reset => [[0; is31fl3733::CHANNELS]; 2],
+            (_, None) => return,
+        };
         let (_left_ok, _right_ok) =
             join(cx.local.led0.update(&left), cx.local.led1.update(&right)).await;
         #[cfg(feature = "sram-qualification")]
@@ -523,8 +577,8 @@ mod app {
         // Allow the host to receive the HID-IO acknowledgement before reset.
         Systick::delay(50_u32.millis()).await;
         let marker = *b"\xff\x00\x7fRESET TO LOADER\x7f\x00\xff\x00\x00\x00";
-        for (register, word) in cx.local.backup.gpbr.iter().zip(marker.chunks_exact(4)) {
-            let bits = u32::from_le_bytes(word.try_into().unwrap());
+        for (register, word) in cx.local.backup.gpbr.iter().zip(marker.as_chunks::<4>().0) {
+            let bits = u32::from_le_bytes(*word);
             unsafe { register.write_with_zero(|w| w.bits(bits)) };
         }
         cortex_m::peripheral::SCB::sys_reset();

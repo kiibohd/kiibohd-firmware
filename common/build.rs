@@ -27,8 +27,7 @@ fn main() {
     let linker_file = if env::var_os("CARGO_FEATURE_SRAM_QUALIFICATION").is_some() {
         PathBuf::from("memory-sram.x")
     } else {
-        PathBuf::from(env::var_os("TOP_LEVEL").unwrap())
-            .join(env::var_os("LINKER_SCRIPT").unwrap())
+        PathBuf::from(env::var_os("TOP_LEVEL").unwrap()).join(env::var_os("LINKER_SCRIPT").unwrap())
     };
     let memory_x = std::fs::read_to_string(&linker_file)
         .unwrap_or_else(|_| panic!("Unable to read file: {:?}", linker_file));

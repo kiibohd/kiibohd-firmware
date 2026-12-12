@@ -177,10 +177,7 @@ impl<const H: usize> KiibohdCommandInterface<H> for HidioInterface<H> {
             },
             h0021::Command::Clear => match unsafe { data.argument.clear } {
                 h0021::args::Clear::Clear => {
-                    self.led_buffer.clear();
-                    self.led_buffer
-                        .resize_default(ISSI_DRIVER_CHIPS * ISSI_DRIVER_CHANNELS)
-                        .unwrap();
+                    self.led_buffer.fill(0);
                 }
             },
             h0021::Command::Frame => match unsafe { data.argument.frame } {
@@ -206,14 +203,12 @@ impl<const H: usize> KiibohdCommandInterface<H> for HidioInterface<H> {
             return Err(h0026::Nak {});
         }
 
-        // Make sure the buffer is large enough
-        if self.led_buffer.len() < data.data.len() {
-            defmt::warn!("h0026_directset_cmd: buffer too small");
+        let start = usize::from(data.start_address);
+        let Some(channels) = self.led_buffer.get_mut(start..start + data.data.len()) else {
+            defmt::warn!("h0026_directset_cmd: channel range is out of bounds");
             return Err(h0026::Nak {});
-        }
-
-        // Copy the data into the buffer from the starting address
-        self.led_buffer[data.start_address as usize..data.data.len()].copy_from_slice(&data.data);
+        };
+        channels.copy_from_slice(&data.data);
 
         Ok(h0026::Ack {})
     }

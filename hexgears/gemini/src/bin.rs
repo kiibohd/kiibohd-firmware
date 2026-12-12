@@ -112,6 +112,7 @@ mod app {
             SlowClock::RcOscillator32Khz,
             cx.local.serial_number,
             VERGEN_GIT_COMMIT_COUNT.parse().unwrap(),
+            true,
         );
 
         // Setup pins

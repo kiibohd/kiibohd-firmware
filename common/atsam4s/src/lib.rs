@@ -204,6 +204,7 @@ pub fn initial_init(
     slow_clock: hal::clock::SlowClock,
     serial_number: &mut String<126>,
     revision: u16,
+    persist_revision: bool,
 ) -> (
     Watchdog,
     ClockController,
@@ -239,9 +240,8 @@ pub fn initial_init(
     defmt::trace!("Watchdog first feed");
 
     // Setup flash controller (needed for unique id)
-    let flash_config = &raw mut FLASH_CONFIG;
-    // This initialization owns the EFC peripheral and the linker-reserved flash region.
-    let mut efc = Efc::new(efc0, unsafe { &mut *flash_config });
+    // The signature and unique ID commands use no NOR storage region.
+    let mut efc = Efc::new(efc0, &mut []);
     // Retrieve unique id and format it for the USB descriptor
     let uid = efc.read_unique_id().unwrap();
     write!(
@@ -253,7 +253,9 @@ pub fn initial_init(
     defmt::info!("UID: {}", serial_number);
 
     // Check user signature
-    check_user_signature(&mut efc, revision);
+    if persist_revision {
+        check_user_signature(&mut efc, revision);
+    }
     defmt::info!("Firmware revision: {:x}", revision);
 
     // Setup main timer
@@ -338,8 +340,7 @@ pub fn usb_init(
         HidIoCommandId::TestPacket,
     ])
     .unwrap();
-    let mut interface =
-        HidioInterface::<MESSAGE_LEN>::new(
+    let mut interface = HidioInterface::<MESSAGE_LEN>::new(
         chip,
         Some(serial_number.clone()),
         firmware_version,
