@@ -461,6 +461,7 @@ mod app {
                     cx.local.kbd_led_consumer,
                     hidio_intf,
                     layer_state,
+                    |_| {},
                 );
             });
 

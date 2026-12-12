@@ -4,10 +4,14 @@
 import argparse
 from pathlib import Path
 import sys
+import time
 
 # Share Linux USBFS transport and HID descriptor parsing with Kira RMK.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "kira-rmk" / "tools"))
-from qualify import HID_IO, KEYBOARD, Interface, RawHid, claim, hid_descriptor, hidio, require, wait_for
+from qualify import (
+    HID_IO, KEYBOARD, Interface, RawHid, claim, get_protocol, hid_descriptor,
+    hidio, interrupt, require, set_protocol, wait_for,
+)
 
 
 EXPECTED = {
@@ -41,17 +45,46 @@ def check_descriptors(device):
         require((bits, directions) == EXPECTED[key], f"unexpected report or endpoints on {interface.name}")
         found[key] = Interface(number, endpoints)
     require(found.keys() == EXPECTED.keys(), f"missing RTIC interfaces: {EXPECTED.keys() - found.keys()}")
-    return found[HID_IO, 0, 0]
+    return found
+
+
+def check_keyboard_reports(usb, boot, nkro):
+    def expect(interface, size, predicate, message):
+        deadline = time.monotonic() + 30
+        while (remaining := deadline - time.monotonic()) > 0:
+            report = interrupt(usb, interface.in_endpoint, bytes(size), max(1, int(remaining * 1000)))
+            if len(report) == size and predicate(report):
+                return
+        raise ValueError(message)
+
+    with claim(usb, boot), claim(usb, nkro):
+        old_protocol = get_protocol(usb, boot.number)
+        try:
+            set_protocol(usb, boot.number, 0)
+            print("Press and release A on Kira in Boot mode.", flush=True)
+            expect(boot, 8, lambda report: 4 in report[2:], "missing Boot A press")
+            expect(boot, 8, lambda report: not any(report), "missing Boot release")
+
+            set_protocol(usb, boot.number, 1)
+            print("Hold A S D F J K L together, then release them.", flush=True)
+            keys = [usage - 1 for usage in (4, 22, 7, 9, 13, 14, 15)]
+            expect(nkro, 29, lambda report: all(report[key // 8] & (1 << (key % 8)) for key in keys),
+                   "missing all seven keys in one NKRO report")
+            expect(nkro, 29, lambda report: not any(report), "missing NKRO release")
+        finally:
+            set_protocol(usb, boot.number, old_protocol)
+    print("Kira RTIC Boot and NKRO key reports passed.", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("device", type=Path)
     parser.add_argument("--descriptors-only", action="store_true")
+    parser.add_argument("--keys", action="store_true", help="prompt for Boot and NKRO key presses")
     parser.add_argument("--dfu", action="store_true", help="enter DFU after verifying HID-IO")
     args = parser.parse_args()
-    if args.descriptors_only and args.dfu:
-        parser.error("--dfu requires HID-IO transfers")
+    if args.descriptors_only and (args.dfu or args.keys):
+        parser.error("--dfu and --keys require USB transfers")
     device = args.device.resolve(strict=True)
 
     def ids():
@@ -62,7 +95,8 @@ def main():
 
     require(ids() == ("308f", "0013") and attribute(device, "product") == "Kira",
             "select a Kira RTIC application device")
-    hid = check_descriptors(device)
+    interfaces = check_descriptors(device)
+    hid = interfaces[HID_IO, 0, 0]
     print("Kira RTIC USB descriptor checks passed.", flush=True)
     if args.descriptors_only:
         return
@@ -79,6 +113,8 @@ def main():
         echo = bytes(range(60))
         require(hidio(io, 2, echo) == echo, "HID-IO echo mismatch")
         print("Kira RTIC HID-IO checks passed.", flush=True)
+        if args.keys:
+            check_keyboard_reports(usb, interfaces[KEYBOARD, 1, 1], interfaces[KEYBOARD, 0, 1])
         if args.dfu:
             require(hidio(io, 0x16) == bytes(2), "invalid FlashMode acknowledgement")
     if args.dfu:

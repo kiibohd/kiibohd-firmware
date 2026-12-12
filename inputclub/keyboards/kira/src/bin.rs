@@ -9,32 +9,46 @@
 #![no_main]
 
 use crate::constants::*;
+use embedded_hal::digital::OutputPin;
+use futures_util::future::join;
+use is31fl3733::{Is31fl3733, Sync};
 use kiibohd_atsam4s::{
-    self,
+    self, LayerState, UsbState,
     constants::*,
     hal::{
+        ToggleableOutputPin,
         clock::{Enabled, MainClock, SlowClock, Tc0Clock, Tc1Clock},
         gpio::*,
-        pac::{GPBR, TC0},
+        pac::{GPBR, TC0, TWI0, TWI1},
         prelude::*,
         timer::TimerCounterChannel,
+        twi::{
+            Twi0, Twi1,
+            pdc::{self, AsyncTwi},
+        },
         watchdog::Watchdog,
-        ToggleableOutputPin,
     },
     heapless::{
-        spsc::{Consumer, Producer, Queue},
         String,
+        spsc::{Consumer, Producer, Queue},
     },
     kiibohd_usb,
-    usb::{usb_device::bus::UsbBusAllocator, usb_device::device::UsbDeviceState, UdpBus},
-    LayerState, UsbState,
+    usb::{UdpBus, usb_device::bus::UsbBusAllocator, usb_device::device::UsbDeviceState},
 };
-use kira96::{kll, Pins};
+use kira96::{Pins, kll};
 use rtic_monotonics::systick::prelude::*;
+
+#[cfg(feature = "sram-qualification")]
+use core::sync::atomic::{AtomicU32, Ordering};
+
+#[cfg(feature = "sram-qualification")]
+#[unsafe(no_mangle)]
+static KIRA_LED_FRAMES: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 
 systick_monotonic!(Systick, 1_000);
 
 mod constants;
+mod led;
 
 // ----- RTIC -----
 
@@ -65,6 +79,9 @@ mod app {
         }
     }
 
+    type Led0 = led::Controller<AsyncTwi<TWI0, (Pa3<PfA>, Pa4<PfA>)>>;
+    type Led1 = led::Controller<AsyncTwi<TWI1, (Pb4<PfA>, Pb5<PfA>)>>;
+
     // ----- Structs -----
 
     //
@@ -74,6 +91,7 @@ mod app {
     struct Shared {
         hidio_intf: kiibohd_atsam4s::HidioCommandInterface,
         layer_state: kiibohd_atsam4s::LayerState,
+        lock_leds: u8,
         matrix: Matrix,
         usb_dev: kiibohd_atsam4s::UsbDevice,
         usb_hid: kiibohd_atsam4s::HidInterface,
@@ -89,6 +107,12 @@ mod app {
         ctrl_producer: Producer<'static, kiibohd_usb::CtrlState, CTRL_QUEUE_SIZE>,
         debug_led: Pb0<Output<PushPull>>,
         kbd_led_consumer: Consumer<'static, kiibohd_usb::LedState, KBD_LED_QUEUE_SIZE>,
+        led0: Led0,
+        led1: Led1,
+        led_shutdown: Pa15<Output<PushPull>>,
+        lighting: kira96::lighting::Lighting,
+        phase: u32,
+        led_enabled: bool,
         kbd_producer: Producer<'static, kiibohd_usb::KeyState, KBD_QUEUE_SIZE>,
         mouse_producer: Producer<'static, kiibohd_usb::MouseState, MOUSE_QUEUE_SIZE>,
         rtt: kiibohd_atsam4s::RealTimeTimer,
@@ -114,7 +138,7 @@ mod app {
             usb_bus: Option<UsbBusAllocator<UdpBus>> = None,
     ])]
     fn init(cx: init::Context) -> (Shared, Local) {
-        let (wdt, clocks, chip, mut tc0_chs, rtt, gpio_ports) = kiibohd_atsam4s::initial_init(
+        let (wdt, mut clocks, chip, mut tc0_chs, rtt, gpio_ports) = kiibohd_atsam4s::initial_init(
             cx.device.CHIPID,
             cx.device.EFC0,
             cx.device.PIOA,
@@ -131,7 +155,45 @@ mod app {
         );
 
         // Setup pins
-        let pins = Pins::new(gpio_ports, &cx.device.MATRIX);
+        let mut pins = Pins::new(gpio_ports, &cx.device.MATRIX);
+        let delay_ms = || cortex_m::asm::delay(MCU_FREQ / 1000);
+        pins.issi_sdb.set_low().unwrap();
+        pins.issi_reset.set_low().unwrap();
+        delay_ms();
+        pins.issi_reset.set_high().unwrap();
+        delay_ms();
+        pins.issi_reset.set_low().unwrap();
+        delay_ms();
+        pins.issi_sdb.set_high().unwrap();
+        delay_ms();
+        delay_ms();
+        led::clear_bus(&mut pins.issi0_sda, &mut pins.issi0_scl);
+        led::clear_bus(&mut pins.issi1_sda, &mut pins.issi1_scl);
+        pins.issi_sdb.set_low().unwrap();
+
+        let twi0 = Twi0::new(
+            cx.device.TWI0,
+            clocks.peripheral_clocks.twi_0.into_enabled_clock(),
+            (
+                pins.issi0_sda.into_peripheral_function_a(&cx.device.MATRIX),
+                pins.issi0_scl.into_peripheral_function_a(&cx.device.MATRIX),
+            ),
+            ::fugit::RateExtU32::kHz(100),
+        )
+        .unwrap();
+        let twi1 = Twi1::new(
+            cx.device.TWI1,
+            clocks.peripheral_clocks.twi_1.into_enabled_clock(),
+            (
+                pins.issi1_sda.into_peripheral_function_a(&cx.device.MATRIX),
+                pins.issi1_scl.into_peripheral_function_a(&cx.device.MATRIX),
+            ),
+            ::fugit::RateExtU32::kHz(100),
+        )
+        .unwrap();
+        // These PDC channels are serviced exclusively by the RTIC TWI handlers.
+        let twi0 = unsafe { twi0.into_pdc_async() };
+        let twi1 = unsafe { twi1.into_pdc_async() };
 
         // Select the peripheral-clock glitch filter for the matrix sense pins.
         // Each pin belongs to PIOA and is exclusively owned by the matrix.
@@ -237,6 +299,7 @@ mod app {
             Shared {
                 hidio_intf,
                 layer_state,
+                lock_leds: 0,
                 matrix,
                 usb_dev,
                 usb_hid,
@@ -245,6 +308,12 @@ mod app {
                 backup: cx.device.GPBR,
                 ctrl_producer,
                 debug_led: pins.debug_led,
+                led0: led::Controller::new(Is31fl3733::new(twi0, 0x50, 150, Sync::Master)),
+                led1: led::Controller::new(Is31fl3733::new(twi1, 0x50, 150, Sync::Slave)),
+                led_shutdown: pins.issi_sdb,
+                lighting: Default::default(),
+                phase: 0,
+                led_enabled: false,
                 kbd_led_consumer,
                 kbd_producer,
                 mouse_producer,
@@ -332,19 +401,40 @@ mod app {
     /// LED Frame Processing Task
     /// Handles each LED frame, triggered at a constant rate.
     /// Frames are skipped if the previous frame is still processing.
-    #[task(priority = 8, shared = [
-        hidio_intf,
-    ])]
+    #[task(
+        priority = 8,
+        shared = [usb_dev, lock_leds],
+        local = [led0, led1, led_shutdown, lighting, phase, led_enabled]
+    )]
     async fn led_frame_process(mut cx: led_frame_process::Context) {
-        cx.shared.hidio_intf.lock(|_hidio_intf| {
-            // TODO
-        });
-
-        // Handle processing of "next" frame
-        // If this takes too long, the next frame update won't be scheduled (i.e. it'll be
-        // skipped).
-        // TODO - KLL Pixelmap
-        // TODO - HIDIO frame updates
+        if cx.shared.usb_dev.lock(|usb| usb.state()) != UsbDeviceState::Configured {
+            if *cx.local.led_enabled {
+                cx.local.led_shutdown.set_low().unwrap();
+                cx.local.led0.invalidate();
+                cx.local.led1.invalidate();
+                *cx.local.led_enabled = false;
+            }
+            return;
+        }
+        if !*cx.local.led_enabled {
+            cx.local.led_shutdown.set_high().unwrap();
+            Systick::delay(2_u32.millis()).await;
+            *cx.local.led_enabled = true;
+        }
+        cx.local.lighting.locks = cx.shared.lock_leds.lock(|locks| *locks);
+        let [left, right] = cx.local.lighting.frames(*cx.local.phase);
+        *cx.local.phase = cx
+            .local
+            .phase
+            .wrapping_add(64 + u32::from(cx.local.lighting.speed) * 4);
+        let (_left_ok, _right_ok) =
+            join(cx.local.led0.update(&left), cx.local.led1.update(&right)).await;
+        #[cfg(feature = "sram-qualification")]
+        for (counter, ok) in KIRA_LED_FRAMES.iter().zip([_left_ok, _right_ok]) {
+            if ok {
+                counter.fetch_add(1, Ordering::Relaxed);
+            }
+        }
     }
 
     /// Macro Processing Task
@@ -358,16 +448,22 @@ mod app {
     ], shared = [
         hidio_intf,
         layer_state,
+        lock_leds,
         matrix,
     ])]
-    async fn macro_process(mut cx: macro_process::Context) {
+    async fn macro_process(cx: macro_process::Context) {
         (cx.shared.layer_state, cx.shared.matrix).lock(|layer_state, matrix| {
             // Query HID LED Events
-            cx.shared.hidio_intf.lock(|hidio_intf| {
+            (cx.shared.hidio_intf, cx.shared.lock_leds).lock(|hidio_intf, locks| {
                 kiibohd_atsam4s::macro_process_led_events_task(
                     cx.local.kbd_led_consumer,
                     hidio_intf,
                     layer_state,
+                    |event| match event {
+                        kiibohd_usb::LedState::Activate(id @ 1..=3) => *locks |= 1 << (id - 1),
+                        kiibohd_usb::LedState::Deactivate(id @ 1..=3) => *locks &= !(1 << (id - 1)),
+                        _ => {}
+                    },
                 );
             });
 
@@ -413,12 +509,14 @@ mod app {
     /// ISSI I2C0 Interrupt
     #[task(priority = 12, binds = TWI0)]
     fn twi0(_: twi0::Context) {
-        //unsafe { TWI0_Handler() };
+        pdc::on_twi0_interrupt();
     }
 
     /// ISSI I2C1 Interrupt
     #[task(priority = 12, binds = TWI1)]
-    fn twi1(_: twi1::Context) {}
+    fn twi1(_: twi1::Context) {
+        pdc::on_twi1_interrupt();
+    }
 
     #[task(priority = 9, local = [backup])]
     async fn enter_dfu(cx: enter_dfu::Context) {

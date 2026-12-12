@@ -453,8 +453,10 @@ pub fn macro_process_led_events_task(
     kbd_led_consumer: &mut Consumer<'static, kiibohd_usb::LedState, KBD_LED_QUEUE_SIZE>,
     hidio_intf: &mut HidioCommandInterface,
     layer_state: &mut LayerState,
+    mut on_led_state: impl FnMut(kiibohd_usb::LedState),
 ) {
     while let Some(state) = kbd_led_consumer.dequeue() {
+        on_led_state(state);
         // Convert to a TriggerEvent
         let event = state.trigger_event();
         let hidio_event = HidIoEvent::TriggerEvent(event);

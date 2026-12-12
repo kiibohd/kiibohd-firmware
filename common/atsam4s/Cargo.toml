@@ -42,4 +42,5 @@ default = []
 
 hall-effect = ["dep:kiibohd-hall-effect-keyscanning"]
 keyscanning = []
+twi-pdc = ["atsam4-hal/twi-pdc"]
 issi-spi = ["dep:is31fl3743b"]

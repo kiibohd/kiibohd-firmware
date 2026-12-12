@@ -65,6 +65,7 @@ dependencies = [
  "embedded-dma",
  "embedded-hal 0.2.7",
  "embedded-hal 1.0.0",
+ "embedded-hal-async",
  "embedded-hal-nb",
  "embedded-storage",
  "fugit 0.3.9",
@@ -1123,6 +1124,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
+name = "is31fl3733"
+version = "0.1.0"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=9e5639a#9e5639a46810df946545cd621b1be96b553fb363"
+dependencies = [
+ "embedded-hal-async",
+]
+
+[[package]]
 name = "is31fl3743b"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1338,7 +1347,11 @@ dependencies = [
  "cortex-m-rt",
  "defmt 1.2.0",
  "dotenvy",
+ "embedded-hal 1.0.0",
+ "embedded-hal-async",
  "fugit 0.3.9",
+ "futures-util",
+ "is31fl3733",
  "kiibohd-atsam4s",
  "kll-compiler",
  "paste",

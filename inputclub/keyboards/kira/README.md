@@ -22,9 +22,43 @@ The regions above it are reserved for application settings and bootloader metada
 | Settings and diagnostics | Check save, load, defaults, cold-boot restoration, and LED open/short diagnostics on both controllers. |
 | Signed DFU | Enter DFU from a factory chord and HID-IO, install a signed image accepted by the production loader, boot it after power removal, and check rejection of corrupt and older images. |
 
-The RTIC port is in progress. The optimized ARM build and matrix mapping unit
-test are available. End-to-end parity and the per-crate 80% production-line
-coverage requirement remain release gates.
+The RTIC port is in progress. It submits PWM frames to both IS31FL3733
+controllers with TWI PDC, uses the Kira Wave renderer at startup, and drives the
+lock LEDs from USB reports. KLL animation and factory layer bindings are still
+in progress.
+
+### Running the hardware smoke test
+
+Load the RTIC binary onto the board or use an SRAM qualification build over
+SWD. On Linux, pass the USB device's sysfs directory to the smoke test.
+The process needs read/write access to Kira's usbfs node for transfers.
+
+```sh
+python3 inputclub/keyboards/kira/tools/qualify_usb.py /sys/bus/usb/devices/3-1 --descriptors-only
+python3 inputclub/keyboards/kira/tools/qualify_usb.py /sys/bus/usb/devices/3-1 --keys --dfu
+```
+
+`--keys` checks a Boot-mode press and release and seven simultaneous keys in
+one NKRO report. `--dfu` checks that Kira acknowledges HID-IO FlashMode and
+re-enumerates as `308f:0012`. Omit `--dfu` to keep the application running.
+
+For SRAM qualification, build with nightly and the normal linker instead of
+flip-link. From the workspace root run the following command.
+
+```sh
+CARGO_PROFILE_RELEASE_OPT_LEVEL=z \
+CARGO_TARGET_THUMBV7EM_NONE_EABI_RUSTFLAGS='-C link-arg=-Tlink.x -C link-arg=-Tdefmt.x -C link-arg=--nmagic -Zlocation-detail=none -Zfmt-debug=none' \
+cargo +nightly build --locked --release --target thumbv7em-none-eabi \
+  -p kira96 --bin kira --features sram-qualification
+```
+
+Use the [Kira SRAM loader](../kira-rmk/tools/load-sram.sh) with the resulting
+ELF and the SWD probe identifier. The SRAM build exposes the number of
+completed PWM frames for TWI0 and TWI1 as two 32-bit counters at
+`KIRA_LED_FRAMES`. Read them twice over SWD after USB configuration to see
+whether both buses make progress.
+
+End-to-end behavioral parity and the per-crate 80% production-line coverage requirement remain release gates.
 
 [c-kira]: https://github.com/kiibohd/controller/blob/master/Keyboards/kira.bash
 
