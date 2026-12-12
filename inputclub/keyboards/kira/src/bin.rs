@@ -32,6 +32,7 @@ use kiibohd_atsam4s::{
         String,
         spsc::{Consumer, Producer, Queue},
     },
+    kiibohd_hid_io::{self, Commands, h0051},
     kiibohd_usb,
     usb::{UdpBus, usb_device::bus::UsbBusAllocator, usb_device::device::UsbDeviceState},
 };
@@ -113,6 +114,7 @@ mod app {
         led_reset: Pa17<Output<PushPull>>,
         lighting: kira96::lighting::Lighting,
         phase: u32,
+        led_test_start: Option<u32>,
         led_enabled: bool,
         kbd_producer: Producer<'static, kiibohd_usb::KeyState, KBD_QUEUE_SIZE>,
         mouse_producer: Producer<'static, kiibohd_usb::MouseState, MOUSE_QUEUE_SIZE>,
@@ -321,6 +323,7 @@ mod app {
                 led_reset: pins.issi_reset,
                 lighting: Default::default(),
                 phase: 0,
+                led_test_start: None,
                 led_enabled: false,
                 kbd_led_consumer,
                 kbd_producer,
@@ -412,7 +415,7 @@ mod app {
     #[task(
         priority = 8,
         shared = [usb_dev, lock_leds, hidio_intf],
-        local = [led0, led1, led_shutdown, led_reset, lighting, phase, led_enabled]
+        local = [led0, led1, led_shutdown, led_reset, lighting, phase, led_test_start, led_enabled]
     )]
     async fn led_frame_process(mut cx: led_frame_process::Context) {
         if cx.shared.usb_dev.lock(|usb| usb.state()) != UsbDeviceState::Configured {
@@ -422,6 +425,7 @@ mod app {
                 cx.local.led1.invalidate();
                 *cx.local.led_enabled = false;
             }
+            *cx.local.led_test_start = None;
             return;
         }
         if !*cx.local.led_enabled {
@@ -467,19 +471,57 @@ mod app {
             cx.local.led1.invalidate();
         }
 
-        let [left, right] = match (control, direct_frame) {
-            (Control::Disable, _) => {
-                cx.local.lighting.locks = cx.shared.lock_leds.lock(|locks| *locks);
-                let frames = cx.local.lighting.frames(*cx.local.phase);
-                *cx.local.phase = cx
-                    .local
-                    .phase
-                    .wrapping_add(64 + u32::from(cx.local.lighting.speed) * 4);
-                frames
+        let (short, open, visual_test) = cx.shared.hidio_intf.lock(|hidio| {
+            let config = &mut hidio.mut_interface().manufacturing_config;
+            (
+                core::mem::take(&mut config.led_short_test),
+                core::mem::take(&mut config.led_open_test),
+                config.led_test_sequence,
+            )
+        });
+        if short || open {
+            let (left, right) = join(cx.local.led0.diagnose(), cx.local.led1.diagnose()).await;
+            cx.shared.hidio_intf.lock(|hidio| {
+                for (enabled, short_test, kind) in [
+                    (short, true, h0051::args::LedTestSequence::LedShortTest),
+                    (
+                        open,
+                        false,
+                        h0051::args::LedTestSequence::LedOpenCircuitTest,
+                    ),
+                ] {
+                    if enabled {
+                        report_led_diagnostics(hidio, kind, short_test, [&left, &right]);
+                    }
+                }
+            });
+            cortex_m::peripheral::NVIC::pend(kiibohd_atsam4s::hal::pac::Interrupt::UDP);
+        }
+
+        let [left, right] = if visual_test {
+            let now = Systick::now().as_ticks();
+            let start = *cx.local.led_test_start.get_or_insert(now);
+            let color = (now.wrapping_sub(start) / 1000) % 4;
+            let mut test = *cx.local.lighting;
+            test.mode = kira96::lighting::Mode::Test;
+            test.locks = 0;
+            test.frames(color * (128 << 8))
+        } else {
+            *cx.local.led_test_start = None;
+            match (control, direct_frame) {
+                (Control::Disable, _) => {
+                    cx.local.lighting.locks = cx.shared.lock_leds.lock(|locks| *locks);
+                    let frames = cx.local.lighting.frames(*cx.local.phase);
+                    *cx.local.phase = cx
+                        .local
+                        .phase
+                        .wrapping_add(64 + u32::from(cx.local.lighting.speed) * 4);
+                    frames
+                }
+                (_, Some(frames)) => frames,
+                (_, None) if hard_reset || soft_reset => [[0; is31fl3733::CHANNELS]; 2],
+                (_, None) => return,
             }
-            (_, Some(frames)) => frames,
-            (_, None) if hard_reset || soft_reset => [[0; is31fl3733::CHANNELS]; 2],
-            (_, None) => return,
         };
         let (_left_ok, _right_ok) =
             join(cx.local.led0.update(&left), cx.local.led1.update(&right)).await;
@@ -488,6 +530,37 @@ mod app {
             if ok {
                 counter.fetch_add(1, Ordering::Relaxed);
             }
+        }
+    }
+
+    fn report_led_diagnostics(
+        hidio: &mut kiibohd_atsam4s::HidioCommandInterface,
+        kind: h0051::args::LedTestSequence,
+        short: bool,
+        results: [&Option<is31fl3733::Faults>; 2],
+    ) {
+        let mut data =
+            kiibohd_atsam4s::heapless::Vec::<u8, { kiibohd_hid_io::MESSAGE_LEN - 4 }>::new();
+        for (id, result) in results.into_iter().enumerate() {
+            let mask = match result {
+                Some(faults) if short => &faults.short[..],
+                Some(faults) => &faults.open[..],
+                None => &[],
+            };
+            // An empty entry reports a bus error separately from a clean all-zero mask.
+            data.extend_from_slice(&[id as u8, mask.len() as u8])
+                .unwrap();
+            data.extend_from_slice(mask).unwrap();
+        }
+        if hidio
+            .h0051_manufacturingres(h0051::Cmd {
+                command: h0051::Command::LedTestSequence,
+                argument: h0051::Argument { raw: kind as u16 },
+                data,
+            })
+            .is_err()
+        {
+            defmt::warn!("Could not queue LED manufacturing result");
         }
     }
 

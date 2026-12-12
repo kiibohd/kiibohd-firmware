@@ -42,6 +42,12 @@ python3 inputclub/keyboards/kira/tools/qualify_usb.py /sys/bus/usb/devices/3-1 -
 one NKRO report. `--dfu` checks that Kira acknowledges HID-IO FlashMode and
 re-enumerates as `308f:0012`. Omit `--dfu` to keep the application running.
 
+Use `--led-diagnostics` to request the IS31FL3733 open and short masks over
+HID-IO. The test prints a 24-byte mask per controller and fails if a bus does
+not return a mask. An empty result is a transfer failure. A full mask of zeros
+means the controller reported no faults. The manufacturing LED sequence command
+also cycles white, red, green, and blue until disabled.
+
 For SRAM qualification, build with nightly and the normal linker instead of
 flip-link. From the workspace root run the following command.
 

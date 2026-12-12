@@ -76,15 +76,42 @@ def check_keyboard_reports(usb, boot, nkro):
     print("Kira RTIC Boot and NKRO key reports passed.", flush=True)
 
 
+
+def check_led_diagnostics(usb, interface, io):
+    unavailable = set()
+    for name, mode in (("short", 2), ("open", 3)):
+        request = bytes((1, 0, mode, 0))
+        require(hidio(io, 0x0050, request) == b"", f"LED {name} test was not acknowledged")
+
+        reply = interrupt(usb, interface.in_endpoint, bytes(64))
+        require(len(reply) >= 8 and reply[0] == 0 and reply[2:4] == b"\x51\x00"
+                and 8 <= reply[1] + 2 <= len(reply) and reply[4:8] == request,
+                f"unexpected LED {name} result: {reply.hex()}")
+        payload = reply[8:reply[1] + 2]
+        for controller in range(2):
+            require(len(payload) >= 2 and payload[0] == controller and payload[1] in (0, 24),
+                    f"invalid LED {name} result for TWI{controller}: {payload.hex()}")
+            size = payload[1]
+            require(len(payload) >= 2 + size, f"truncated LED {name} result for TWI{controller}")
+            if not size:
+                print(f"LED {name} TWI{controller}: controller unavailable", flush=True)
+                unavailable.add(controller)
+            else:
+                print(f"LED {name} TWI{controller}: {payload[2:2 + size].hex()}", flush=True)
+            payload = payload[2 + size:]
+        require(not payload, f"unexpected trailing LED {name} result data")
+    require(not unavailable, f"LED diagnostics unavailable on {', '.join(f'TWI{i}' for i in sorted(unavailable))}")
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("device", type=Path)
     parser.add_argument("--descriptors-only", action="store_true")
     parser.add_argument("--keys", action="store_true", help="prompt for Boot and NKRO key presses")
+    parser.add_argument("--led-diagnostics", action="store_true", help="read both LED controllers’ open and short masks")
     parser.add_argument("--dfu", action="store_true", help="enter DFU after verifying HID-IO")
     args = parser.parse_args()
-    if args.descriptors_only and (args.dfu or args.keys):
-        parser.error("--dfu and --keys require USB transfers")
+    if args.descriptors_only and (args.dfu or args.keys or args.led_diagnostics):
+        parser.error("selected checks require USB transfers")
     device = args.device.resolve(strict=True)
 
     def ids():
@@ -113,6 +140,8 @@ def main():
         echo = bytes(range(60))
         require(hidio(io, 2, echo) == echo, "HID-IO echo mismatch")
         print("Kira RTIC HID-IO checks passed.", flush=True)
+        if args.led_diagnostics:
+            check_led_diagnostics(usb, hid, io)
         if args.keys:
             check_keyboard_reports(usb, interfaces[KEYBOARD, 1, 1], interfaces[KEYBOARD, 0, 1])
         if args.dfu:

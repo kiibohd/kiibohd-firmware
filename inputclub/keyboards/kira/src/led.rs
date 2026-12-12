@@ -1,6 +1,6 @@
 use embedded_hal::digital::OutputPin;
 use embedded_hal_async::i2c::I2c;
-use is31fl3733::{CHANNELS, Is31fl3733, MASK_BYTES};
+use is31fl3733::{CHANNELS, Faults, Is31fl3733, MASK_BYTES};
 
 use crate::{MCU_FREQ, Systick};
 use rtic_monotonics::systick::prelude::*;
@@ -26,6 +26,14 @@ pub fn clear_bus(sda: &mut impl OutputPin, scl: &mut impl OutputPin) {
     delay();
 }
 
+struct DiagnosticDelay;
+
+impl embedded_hal_async::delay::DelayNs for DiagnosticDelay {
+    async fn delay_ns(&mut self, ns: u32) {
+        Systick::delay(ns.div_ceil(1_000_000).millis()).await;
+    }
+}
+
 pub struct Controller<T> {
     driver: Is31fl3733<T>,
     initialized: bool,
@@ -41,6 +49,21 @@ impl<T: I2c> Controller<T> {
 
     pub fn invalidate(&mut self) {
         self.initialized = false;
+    }
+
+    pub async fn diagnose(&mut self) -> Option<Faults> {
+        let transfer = async {
+            if !self.initialized {
+                self.driver.initialize(&[0xff; MASK_BYTES]).await?;
+            }
+            self.driver.detect_faults(&mut DiagnosticDelay).await
+        };
+        let result = Systick::timeout_after(75_u32.millis(), transfer)
+            .await
+            .ok()
+            .and_then(Result::ok);
+        self.initialized = result.is_some();
+        result
     }
 
     pub async fn update(&mut self, frame: &[u8; CHANNELS]) -> bool {
