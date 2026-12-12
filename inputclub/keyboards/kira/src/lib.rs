@@ -67,3 +67,7 @@ define_pin_map! {
     pin udp_ddm = b10<SysFn, into_system_function>,
     pin udp_ddp = b11<SysFn, into_system_function>,
 }
+
+mod matrix_map;
+
+pub use matrix_map::{matrix_position, SWITCH_REMAP};

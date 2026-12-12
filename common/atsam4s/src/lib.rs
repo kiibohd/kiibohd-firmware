@@ -23,6 +23,7 @@ pub mod usb;
 pub use atsam4_hal as hal;
 pub use heapless;
 pub use kiibohd_hid_io;
+pub use kiibohd_keyscanning::KeyScanning;
 pub use kiibohd_usb;
 pub use kll_core;
 
@@ -380,18 +381,16 @@ pub fn macro_process_task<const CSIZE: usize, const MSIZE: usize, MATRIX>(
             kll_core::CapabilityRun::NoOp { .. } => {}
             kll_core::CapabilityRun::HidKeyboard { .. }
             | kll_core::CapabilityRun::HidKeyboardState { .. } => {
-                debug_assert!(
-                    kiibohd_usb::enqueue_keyboard_event(cap_run, kbd_producer).is_ok(),
-                    "KBD_QUEUE_SIZE too small"
-                );
+                if kiibohd_usb::enqueue_keyboard_event(cap_run, kbd_producer).is_err() {
+                    defmt::warn!("KBD_QUEUE_SIZE too small");
+                }
             }
             kll_core::CapabilityRun::HidProtocol { .. } => {}
             kll_core::CapabilityRun::HidConsumerControl { .. }
             | kll_core::CapabilityRun::HidSystemControl { .. } => {
-                debug_assert!(
-                    kiibohd_usb::enqueue_ctrl_event(cap_run, ctrl_producer).is_ok(),
-                    "CTRL_QUEUE_SIZE too small"
-                );
+                if kiibohd_usb::enqueue_ctrl_event(cap_run, ctrl_producer).is_err() {
+                    defmt::warn!("CTRL_QUEUE_SIZE too small");
+                }
             }
             /*
             kll_core::CapabilityRun::McuFlashMode { .. } => {}
@@ -458,22 +457,21 @@ pub fn usb_process_task(
         usb_state_producer.enqueue(UsbState::Suspend).ok();
     }
 
-    // Update USB events
-    if usb_hid.update() {
-        match cur_state {
-            UsbDeviceState::Suspend => {
-                // Issue USB Resume if enabled
-                if usb_dev.remote_wakeup_enabled() {
-                    usb_dev.bus().0.remote_wakeup();
-                }
+    match cur_state {
+        UsbDeviceState::Suspend => {
+            if usb_hid.update() && usb_dev.remote_wakeup_enabled() {
+                usb_dev.bus().0.remote_wakeup();
             }
-
-            UsbDeviceState::Configured => {
-                // Commit USB events
-                while usb_hid.push().is_err() {}
+        }
+        UsbDeviceState::Configured => {
+            // Keep the pending report intact while the host owns the endpoint.
+            // Leave the interrupt free to complete the transfer before retrying.
+            if usb_hid.push().is_ok() && usb_hid.update() {
+                let _ = usb_hid.push();
             }
-
-            _ => {}
+        }
+        _ => {
+            usb_hid.update();
         }
     }
 

@@ -50,6 +50,21 @@ mod app {
     type LayerLookup = kiibohd_atsam4s::kll_core::layout::LayerLookup<'static, LAYOUT_SIZE>;
     type Matrix = kiibohd_atsam4s::keyscanning::KeyMatrix<CSIZE, RSIZE, MSIZE, SCAN_PERIOD_US>;
 
+    struct LogicalMatrix<'a>(&'a Matrix);
+
+    impl kiibohd_atsam4s::KeyScanning<MAX_PER_KEY_EVENTS> for LogicalMatrix<'_> {
+        fn generate_events(
+            &self,
+            index: usize,
+        ) -> kiibohd_atsam4s::kll_core::layout::TriggerEventIterator<MAX_PER_KEY_EVENTS> {
+            use kiibohd_atsam4s::kll_core::layout::TriggerEventIterator;
+            kira96::matrix_position(index)
+                .and_then(|physical| self.0.generate_key_event(physical))
+                .map(|event| event.trigger_events(index, false))
+                .unwrap_or_else(|| TriggerEventIterator::new(kiibohd_atsam4s::heapless::Vec::new()))
+        }
+    }
+
     // ----- Structs -----
 
     //
@@ -116,6 +131,16 @@ mod app {
 
         // Setup pins
         let pins = Pins::new(gpio_ports, &cx.device.MATRIX);
+
+        // Select the peripheral-clock glitch filter for the matrix sense pins.
+        // Each pin belongs to PIOA and is exclusively owned by the matrix.
+        const SENSE_MASK: u32 =
+            (1 << 26) | (1 << 25) | (1 << 24) | (1 << 13) | (1 << 14) | (1 << 31);
+        let sense_port = unsafe { &*kiibohd_atsam4s::hal::pac::PIOA::ptr() };
+        unsafe {
+            sense_port.ifscdr.write_with_zero(|w| w.bits(SENSE_MASK));
+            sense_port.ifer.write_with_zero(|w| w.bits(SENSE_MASK));
+        }
 
         // Setup Keyscanning Matrix
         let matrix = kiibohd_atsam4s::keyscanning::init::<CSIZE, RSIZE, MSIZE, SCAN_PERIOD_US>(
@@ -249,14 +274,14 @@ mod app {
 
         // Check for keyscanning interrupt (tcc0)
         (hidio_intf, layer_state, matrix).lock(|hidio_intf, layer_state, matrix| {
-            let process_macros = kiibohd_atsam4s::keyscanning::tc0_irq::<
-                CSIZE,
-                RSIZE,
-                MSIZE,
-                SCAN_PERIOD_US,
-            >(
-                hidio_intf, layer_state, matrix, SWITCH_REMAP, cx.local.tcc0
-            );
+            let process_macros =
+                kiibohd_atsam4s::keyscanning::tc0_irq::<CSIZE, RSIZE, MSIZE, SCAN_PERIOD_US>(
+                    hidio_intf,
+                    layer_state,
+                    matrix,
+                    kira96::SWITCH_REMAP,
+                    cx.local.tcc0,
+                );
 
             // If a full matrix scanning cycle has finished, process macros
             if process_macros && macro_process::spawn().is_err() {
@@ -343,12 +368,12 @@ mod app {
             });
 
             // Process macros
-            kiibohd_atsam4s::macro_process_task::<CSIZE, MSIZE, Matrix>(
+            kiibohd_atsam4s::macro_process_task::<CSIZE, MSIZE, _>(
                 cx.local.ctrl_producer,
                 cx.local.kbd_producer,
                 cx.local.mouse_producer,
                 layer_state,
-                matrix,
+                &mut LogicalMatrix(matrix),
             );
         });
 
