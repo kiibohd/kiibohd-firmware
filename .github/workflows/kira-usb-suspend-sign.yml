@@ -2,7 +2,7 @@ name: Kira suspend test signing
 
 on:
   push:
-    tags: ['kira-rmk-v0.1.1']
+    tags: ['kira-rmk-v0.1.2']
 
 permissions:
   contents: read
