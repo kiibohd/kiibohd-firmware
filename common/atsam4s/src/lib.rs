@@ -273,6 +273,32 @@ pub fn initial_init(
     (wdt, clocks, chip, tc0_chs, rtt, gpio_ports)
 }
 
+/// USB descriptor and HID-IO identification strings for one board.
+#[derive(Clone, Copy)]
+pub struct BoardIdentity {
+    pub vid: u16,
+    pub pid: u16,
+    pub manufacturer: &'static str,
+    pub product: &'static str,
+    pub hidio_name: &'static str,
+    pub hidio_vendor: &'static str,
+    pub hidio_firmware: &'static str,
+}
+
+impl Default for BoardIdentity {
+    fn default() -> Self {
+        Self {
+            vid: VID,
+            pid: PID,
+            manufacturer: USB_MANUFACTURER,
+            product: USB_PRODUCT,
+            hidio_name: HIDIO_DEVICE_NAME,
+            hidio_vendor: HIDIO_DEVICE_VENDOR,
+            hidio_firmware: HIDIO_FIRMWARE_NAME,
+        }
+    }
+}
+
 /// Initialize atsam4s UdpBus + kiibohd hid + hid-io
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::type_complexity)]
@@ -290,6 +316,7 @@ pub fn usb_init(
     udp_ddm: Pb10<SysFn>,
     udp_ddp: Pb11<SysFn>,
     usb_bus: &'static mut Option<UsbBusAllocator<UdpBus>>,
+    identity: BoardIdentity,
     allow_dfu: bool,
 ) -> (
     UsbDevice,
@@ -312,7 +339,12 @@ pub fn usb_init(
     ])
     .unwrap();
     let mut interface =
-        HidioInterface::<MESSAGE_LEN>::new(chip, Some(serial_number.clone()), firmware_version);
+        HidioInterface::<MESSAGE_LEN>::new(
+        chip,
+        Some(serial_number.clone()),
+        firmware_version,
+        identity,
+    );
     if allow_dfu {
         ids.push(HidIoCommandId::FlashMode).unwrap();
         interface.enable_flash_requests();
@@ -337,11 +369,11 @@ pub fn usb_init(
         mouse_consumer,
         ctrl_consumer,
     );
-    let mut usb_dev = UsbDeviceBuilder::new(usb_bus, UsbVidPid(VID, PID))
-        .manufacturer(USB_MANUFACTURER)
+    let mut usb_dev = UsbDeviceBuilder::new(usb_bus, UsbVidPid(identity.vid, identity.pid))
+        .manufacturer(identity.manufacturer)
         .max_packet_size_0(64)
         .max_power(500)
-        .product(USB_PRODUCT)
+        .product(identity.product)
         .supports_remote_wakeup(true)
         .serial_number(serial_number)
         .device_release(firmware_commit_count)

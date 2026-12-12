@@ -19,3 +19,28 @@ pub const SCAN_PERIOD_US: u32 = 1000 / CSIZE as u32; // Scan all strobes within 
 pub const VERGEN_GIT_SEMVER: &str = "N/A";
 #[env_item]
 pub const VERGEN_GIT_COMMIT_COUNT: &str = "0";
+
+#[env_item]
+const VID: u16 = 0x308f;
+#[env_item]
+const PID: u16 = 0x0013;
+#[env_item]
+const USB_MANUFACTURER: &str = "Input Club";
+#[env_item]
+const USB_PRODUCT: &str = "Kira";
+#[env_item]
+const HIDIO_DEVICE_NAME: &str = "Kira";
+#[env_item]
+const HIDIO_DEVICE_VENDOR: &str = "Input Club";
+#[env_item]
+const HIDIO_FIRMWARE_NAME: &str = "kiibohd-firmware";
+
+pub const KIRA_IDENTITY: kiibohd_atsam4s::BoardIdentity = kiibohd_atsam4s::BoardIdentity {
+    vid: VID,
+    pid: PID,
+    manufacturer: USB_MANUFACTURER,
+    product: USB_PRODUCT,
+    hidio_name: HIDIO_DEVICE_NAME,
+    hidio_vendor: HIDIO_DEVICE_VENDOR,
+    hidio_firmware: HIDIO_FIRMWARE_NAME,
+};

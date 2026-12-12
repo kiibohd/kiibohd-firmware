@@ -51,11 +51,17 @@ pub struct HidioInterface<const H: usize> {
     mcu: Option<String<12>>,
     serial: Option<String<126>>,
     firmware_version: &'static str,
+    identity: super::BoardIdentity,
     flash_request: Option<bool>,
 }
 
 impl<const H: usize> HidioInterface<H> {
-    pub fn new(chip: &ChipId, serial: Option<String<126>>, firmware_version: &'static str) -> Self {
+    pub fn new(
+        chip: &ChipId,
+        serial: Option<String<126>>,
+        firmware_version: &'static str,
+        identity: super::BoardIdentity,
+    ) -> Self {
         let mcu = if let Some(model) = chip.model() {
             let mut mcu: String<12> = String::new();
             if write!(mcu, "{:?}", model).is_ok() {
@@ -98,6 +104,7 @@ impl<const H: usize> HidioInterface<H> {
             mcu,
             serial,
             firmware_version,
+            identity,
             flash_request: None,
         }
     }
@@ -113,7 +120,7 @@ impl<const H: usize> HidioInterface<H> {
 
 impl<const H: usize> KiibohdCommandInterface<H> for HidioInterface<H> {
     fn h0001_device_name(&self) -> Option<&str> {
-        Some(HIDIO_DEVICE_NAME)
+        Some(self.identity.hidio_name)
     }
 
     fn h0001_device_mcu(&self) -> Option<&str> {
@@ -133,11 +140,11 @@ impl<const H: usize> KiibohdCommandInterface<H> for HidioInterface<H> {
     }
 
     fn h0001_device_vendor(&self) -> Option<&str> {
-        Some(HIDIO_DEVICE_VENDOR)
+        Some(self.identity.hidio_vendor)
     }
 
     fn h0001_firmware_name(&self) -> Option<&str> {
-        Some(HIDIO_FIRMWARE_NAME)
+        Some(self.identity.hidio_firmware)
     }
 
     fn h0001_firmware_version(&self) -> Option<&str> {
