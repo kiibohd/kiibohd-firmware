@@ -1,3 +1,0 @@
-# Factory control chord and modifier suppression from layer.0.kll.
-U"RCtrl" + U"RShift" : Layer[1];
-Layer[1] : releaseUSBKey(0xE4) + releaseUSBKey(0xE5);

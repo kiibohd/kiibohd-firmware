@@ -134,4 +134,59 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn factory_lighting_chord_resolves_and_releases() {
+        use kll_core::pixel::{AnimationControl, LedControl};
+        let mut state = State::new(
+            LayerLookup::new(
+                LAYER_LOOKUP,
+                TRIGGER_GUIDES,
+                RESULT_GUIDES,
+                TRIGGER_RESULT_MAPPING,
+                &[0],
+            ),
+            0,
+        );
+        let activation = tick(&mut state, &[(94, Phro::Press), (93, Phro::Press)]);
+        assert!(activation.iter().any(|action| matches!(
+            action,
+            CapabilityRun::LayerState {
+                layer: 2,
+                state: CapabilityEvent::Initial,
+                ..
+            }
+        )));
+        let reset = tick(&mut state, &[(1, Phro::Press)]);
+        assert!(reset.iter().any(|action| matches!(
+            action,
+            CapabilityRun::PixelAnimationControl {
+                mode: AnimationControl::Reset,
+                state: CapabilityEvent::Initial
+            }
+        )));
+        assert!(reset.iter().any(|action| matches!(
+            action,
+            CapabilityRun::PixelLedControl {
+                mode: LedControl::FpsDefault,
+                amount: 0,
+                state: CapabilityEvent::Initial
+            }
+        )));
+        tick(
+            &mut state,
+            &[(1, Phro::Release), (93, Phro::Release), (94, Phro::Release)],
+        );
+        let default = tick(&mut state, &[(1, Phro::Press)]);
+        assert!(
+            default
+                .iter()
+                .any(|action| matches!(action, CapabilityRun::HidKeyboard { .. }))
+        );
+        assert!(
+            !default
+                .iter()
+                .any(|action| matches!(action, CapabilityRun::PixelAnimationControl { .. }))
+        );
+    }
 }

@@ -36,7 +36,7 @@ jobs:
         run: cargo make check
       - name: Kira RTIC host tests and coverage
         run: |
-          generated=$(find target/thumbv7em-none-eabi -path '*/kira96-*/out/generated_kll.rs' -print -quit)
+          generated=$(find target/thumbv7em-none-eabi -path '*/build/kira96*/out/generated_kll.rs' -print -quit)
           test -n "$generated"
           inputclub/keyboards/kira/tools/test_host.sh "$generated"
 

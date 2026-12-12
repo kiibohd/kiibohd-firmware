@@ -10,7 +10,7 @@ members = [
 ]
 
 [patch.crates-io]
-kll-core = { git = "https://github.com/kiibohd/kiibohd-core", rev = "8cd244005a1d80e66a142344da26056ca3f265d5" }
+kll-core = { git = "https://github.com/kiibohd/kiibohd-core", rev = "34524334f3b622968b9619a8fd446ab24b98624a" }
 #atsam4-hal = { path = "../atsam4-hal" }
 #atsam4s8b-pac = { path = "../atsam-pac/pac/atsam4s8b" }
 #hid-io-protocol = { path = "../hid-io-protocol" }

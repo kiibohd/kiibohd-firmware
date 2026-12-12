@@ -2,7 +2,7 @@
 
 use embedded_storage::nor_flash::NorFlash;
 
-pub const SETTINGS_LENGTH: usize = 14;
+pub const SETTINGS_LENGTH: usize = 15;
 const RECORD_LENGTH: usize = 32;
 const BODY_LENGTH: usize = RECORD_LENGTH - 4;
 const MAGIC: [u8; 4] = *b"KIR1";

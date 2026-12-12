@@ -30,8 +30,11 @@ lock LEDs from USB reports. Right Ctrl + Right Shift activates the factory
 Control layer from `layer.1.kll`. F10 restores lighting defaults in memory, F11
 loads saved settings, and F12 saves. The store verifies each new record while
 retaining the previous record in the other sector. SRAM qualification leaves
-flash settings untouched. The factory Lighting layer and C KLL animation and
-fade behavior are still in progress.
+flash settings untouched. Right Ctrl + Right Alt activates the direct factory
+Lighting controls for brightness, lighting on/off, animation pause/resume/reset,
+frame period, and gamma. Saved settings include the frame period. The remaining
+Lighting-layer bindings require the KLL animation tables, preset rotation, and
+fade engine.
 
 ### Running the hardware smoke test
 

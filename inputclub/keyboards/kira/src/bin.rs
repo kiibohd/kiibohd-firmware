@@ -29,7 +29,7 @@ use kiibohd_atsam4s::{
         watchdog::Watchdog,
     },
     heapless::{
-        String,
+        Deque, String, Vec,
         spsc::{Consumer, Producer, Queue},
     },
     kiibohd_hid_io::{self, Commands, h0051},
@@ -37,7 +37,7 @@ use kiibohd_atsam4s::{
     kll_core::{CapabilityEvent, CapabilityRun, StorageOperation, TriggerEvent, hid::Protocol},
     usb::{UdpBus, usb_device::bus::UsbBusAllocator, usb_device::device::UsbDeviceState},
 };
-use kira96::{Pins, kll, lighting_store::LightingStore};
+use kira96::{Pins, factory_lighting, kll, lighting_store::LightingStore};
 use rtic_monotonics::systick::prelude::*;
 
 #[cfg(feature = "sram-qualification")]
@@ -94,6 +94,8 @@ mod app {
         hidio_intf: kiibohd_atsam4s::HidioCommandInterface,
         layer_state: kiibohd_atsam4s::LayerState,
         storage_request: Option<StorageOperation>,
+        lighting_actions: Deque<factory_lighting::Action, 16>,
+        frame_period_ms: u8,
         protocol_request: Option<Protocol>,
         lock_leds: u8,
         matrix: Matrix,
@@ -118,6 +120,7 @@ mod app {
         lighting: kira96::lighting::Lighting,
         lighting_store: Option<LightingStore<kiibohd_atsam4s::hal::efc::Efc>>,
         phase: u32,
+        active_frame_period_ms: u8,
         led_test_start: Option<u32>,
         led_enabled: bool,
         kbd_producer: Producer<'static, kiibohd_usb::KeyState, KBD_QUEUE_SIZE>,
@@ -300,7 +303,9 @@ mod app {
         // LED Frame Timer
         let mut tcc1 = tc0_chs.ch1;
         tcc1.clock_input(TCC1_DIV);
-        tcc1.start(::fugit::TimerDurationU32::<TCC1_FREQ>::millis(17)); // 17 ms -> ~60 fps (16.6667 ms)
+        tcc1.start(::fugit::TimerDurationU32::<TCC1_FREQ>::millis(u32::from(
+            factory_lighting::DEFAULT_FRAME_MS,
+        ))); // 17 ms -> ~60 fps (16.6667 ms)
         defmt::trace!("TCC1 started - LED Frame Scheduling");
         tcc1.enable_interrupt();
 
@@ -309,20 +314,29 @@ mod app {
         defmt::trace!("Systick (Monotonic) started");
 
         let mut lighting = kira96::lighting::Lighting::default();
-        let mut lighting_store = if cfg!(feature = "sram-qualification") {
-            None
-        } else {
-            // The RTIC linker reserves this dedicated 8 KiB region below the
-            // RMK settings. SRAM qualification never creates a writable view.
-            let flash =
-                unsafe { core::slice::from_raw_parts_mut(0x0047_8000 as *mut u32, 8192 / 4) };
+        let mut frame_period_ms = factory_lighting::DEFAULT_FRAME_MS;
+        #[cfg(not(feature = "sram-qualification"))]
+        let mut lighting_store = {
+            unsafe extern "C" {
+                static mut __kira_lighting_settings: [u32; 8192 / 4];
+            }
+            // This linker-reserved region is exclusively owned by the LED task.
+            let start = &raw mut __kira_lighting_settings;
+            let region = unsafe { &mut *start };
             Some(LightingStore::new(kiibohd_atsam4s::hal::efc::Efc::new(
-                efc0, flash,
+                efc0, region,
             )))
+        };
+        #[cfg(feature = "sram-qualification")]
+        let mut lighting_store: Option<LightingStore<kiibohd_atsam4s::hal::efc::Efc>> = {
+            let _ = efc0;
+            None
         };
         if let Some(store) = lighting_store.as_mut() {
             match store.load() {
-                Ok(Some(bytes)) => lighting.restore_settings(&bytes),
+                Ok(Some(bytes)) => {
+                    factory_lighting::restore(&mut lighting, &mut frame_period_ms, bytes)
+                }
                 Ok(None) => {}
                 Err(_) => defmt::warn!("Could not load Kira lighting settings"),
             }
@@ -334,6 +348,8 @@ mod app {
                 hidio_intf,
                 layer_state,
                 storage_request: None,
+                lighting_actions: Deque::new(),
+                frame_period_ms,
                 protocol_request: None,
                 lock_leds: 0,
                 matrix,
@@ -351,6 +367,7 @@ mod app {
                 lighting,
                 lighting_store,
                 phase: 0,
+                active_frame_period_ms: factory_lighting::DEFAULT_FRAME_MS,
                 led_test_start: None,
                 led_enabled: false,
                 kbd_led_consumer,
@@ -407,11 +424,20 @@ mod app {
     ///   Schedules a lower priority task which is skipped if the previous frame is still
     ///   processing
     #[task(priority = 13, binds = TC1, local = [
-        tcc1,
-    ], shared = [])]
-    fn tc1(cx: tc1::Context) {
+        tcc1, active_frame_period_ms,
+    ], shared = [frame_period_ms])]
+    fn tc1(mut cx: tc1::Context) {
         // Check for LED frame scheduling interrupt
         if cx.local.tcc1.clear_interrupt_flags() {
+            let period = cx.shared.frame_period_ms.lock(|period| *period);
+            if period != *cx.local.active_frame_period_ms {
+                cx.local
+                    .tcc1
+                    .start(::fugit::TimerDurationU32::<TCC1_FREQ>::millis(u32::from(
+                        period,
+                    )));
+                *cx.local.active_frame_period_ms = period;
+            }
             // Attempt to schedule LED frame
             if led_frame_process::spawn().is_err() {
                 defmt::warn!("Unable to schedule frame...FPS unstable");
@@ -442,32 +468,52 @@ mod app {
     /// Frames are skipped if the previous frame is still processing.
     #[task(
         priority = 8,
-        shared = [usb_dev, lock_leds, hidio_intf, storage_request],
+        shared = [usb_dev, lock_leds, hidio_intf, storage_request, frame_period_ms, lighting_actions],
         local = [led0, led1, led_shutdown, led_reset, lighting, lighting_store, phase, led_test_start, led_enabled]
     )]
     async fn led_frame_process(mut cx: led_frame_process::Context) {
+        let mut actions = cx.shared.lighting_actions.lock(core::mem::take);
+        let mut frame_period_ms = cx.shared.frame_period_ms.lock(|period| *period);
+        while let Some(action) = actions.pop_front() {
+            factory_lighting::apply(
+                action,
+                cx.local.lighting,
+                cx.local.phase,
+                &mut frame_period_ms,
+            );
+        }
         if let Some(request) = cx.shared.storage_request.lock(Option::take) {
             match (request, cx.local.lighting_store.as_mut()) {
                 (StorageOperation::Defaults, _) => {
                     cx.local.lighting.apply_action(7);
+                    frame_period_ms = factory_lighting::DEFAULT_FRAME_MS;
                     *cx.local.phase = 0;
                 }
                 (StorageOperation::Load, Some(store)) => match store.load() {
                     Ok(Some(bytes)) => {
-                        cx.local.lighting.restore_settings(&bytes);
+                        factory_lighting::restore(cx.local.lighting, &mut frame_period_ms, bytes);
                         *cx.local.phase = 0;
                     }
                     Ok(None) => {}
                     Err(_) => defmt::warn!("Could not load Kira lighting settings"),
                 },
                 (StorageOperation::Save, Some(store)) => {
-                    if store.save(cx.local.lighting.settings()).is_err() {
+                    if store
+                        .save(factory_lighting::encode(
+                            *cx.local.lighting,
+                            frame_period_ms,
+                        ))
+                        .is_err()
+                    {
                         defmt::warn!("Could not save Kira lighting settings");
                     }
                 }
                 _ => {}
             }
         }
+        cx.shared
+            .frame_period_ms
+            .lock(|period| *period = frame_period_ms);
         if cx.shared.usb_dev.lock(|usb| usb.state()) != UsbDeviceState::Configured {
             if *cx.local.led_enabled {
                 cx.local.led_shutdown.set_low().unwrap();
@@ -562,10 +608,12 @@ mod app {
                 (Control::Disable, _) => {
                     cx.local.lighting.locks = cx.shared.lock_leds.lock(|locks| *locks);
                     let frames = cx.local.lighting.frames(*cx.local.phase);
-                    *cx.local.phase = cx
-                        .local
-                        .phase
-                        .wrapping_add(64 + u32::from(cx.local.lighting.speed) * 4);
+                    if !cx.local.lighting.paused {
+                        *cx.local.phase = cx
+                            .local
+                            .phase
+                            .wrapping_add(64 + u32::from(cx.local.lighting.speed) * 4);
+                    }
                     frames
                 }
                 (_, Some(frames)) => frames,
@@ -627,11 +675,13 @@ mod app {
         layer_state,
         lock_leds,
         storage_request,
+        lighting_actions,
         protocol_request,
         matrix,
     ])]
     async fn macro_process(mut cx: macro_process::Context) {
         let mut storage = None;
+        let mut lighting = Vec::<factory_lighting::Action, 16>::new();
         let mut protocol = None;
         let mut flash = false;
         (cx.shared.layer_state, cx.shared.matrix).lock(|layer_state, matrix| {
@@ -657,7 +707,7 @@ mod app {
                 layer_state,
                 &mut LogicalMatrix(matrix),
                 |action, layers| {
-                    match action {
+                    let lighting_action = match action {
                         CapabilityRun::LayerState {
                             state,
                             layer,
@@ -683,22 +733,57 @@ mod app {
                         }
                         CapabilityRun::McuFlashMode {
                             state: CapabilityEvent::Initial,
-                        } => flash = true,
+                        } => {
+                            flash = true;
+                            return false;
+                        }
                         CapabilityRun::StorageControl {
                             state: CapabilityEvent::Initial,
                             operation,
-                        } => storage = Some(operation),
+                        } => {
+                            storage = Some(operation);
+                            return false;
+                        }
                         CapabilityRun::HidProtocol {
                             state: CapabilityEvent::Initial,
                             mode,
-                        } => protocol = Some(mode),
-                        _ => {}
+                        } => {
+                            protocol = Some(mode);
+                            return false;
+                        }
+                        CapabilityRun::PixelLedControl {
+                            state: CapabilityEvent::Initial,
+                            mode,
+                            amount,
+                        } => factory_lighting::Action::Led(mode, amount),
+                        CapabilityRun::PixelAnimationControl {
+                            state: CapabilityEvent::Initial,
+                            mode,
+                        } => factory_lighting::Action::Animate(mode),
+                        CapabilityRun::PixelGammaControl {
+                            state: CapabilityEvent::Initial,
+                            mode,
+                        } => factory_lighting::Action::Gamma(mode),
+                        _ => return false,
+                    };
+                    if lighting.push(lighting_action).is_err() {
+                        defmt::warn!("Kira lighting action queue full");
                     }
                     false
                 },
             );
         });
 
+        if !lighting.is_empty() {
+            cx.shared.lighting_actions.lock(|queue| {
+                for action in lighting {
+                    if queue.push_back(action).is_err() {
+                        defmt::warn!("Kira lighting frame queue full");
+                        break;
+                    }
+                }
+            });
+        }
         if storage.is_some() {
             cx.shared.storage_request.lock(|pending| *pending = storage);
         }

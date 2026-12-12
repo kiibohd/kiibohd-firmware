@@ -20,6 +20,7 @@ from pathlib import Path
 packages = tomllib.loads(Path(sys.argv[1]).read_text())["package"]
 core = next(p for p in packages if p["name"] == "kll-core")
 storage = next(p for p in packages if p["name"] == "embedded-storage")
+hal = next(p for p in packages if p["name"] == "embedded-hal-async" and p["version"].startswith("1."))
 source, revision = core["source"].removeprefix("git+").split("#")
 git = source.split("?")[0]
 print("""[package]
@@ -28,18 +29,25 @@ version = "0.0.0"
 edition = "2024"
 [dev-dependencies]""")
 print(f'embedded-storage = "={storage["version"]}"')
+print(f'embedded-hal-async = "={hal["version"]}"')
 print(f'kll-core = {{ git = {json.dumps(git)}, rev = {json.dumps(revision)} }}')
 PY
 
 mkdir "$tmp/src"
-for file in matrix_map matrix_map_tests lighting_store lighting_store_tests; do
+for file in matrix_map matrix_map_tests lighting_store lighting_store_tests factory_lighting factory_lighting_tests; do
     ln -s "$board/src/$file.rs" "$tmp/src/$file.rs"
 done
+ln -s "$board/../kira-rmk/src/lighting.rs" "$tmp/src/lighting.rs"
+ln -s "$board/../kira-rmk/src/led_map.rs" "$tmp/src/led_map.rs"
 cat > "$tmp/src/lib.rs" <<'RS'
 #[cfg(test)]
 mod matrix_map;
 #[cfg(test)]
 mod lighting_store;
+#[cfg(test)]
+mod factory_lighting;
+#[cfg(test)]
+mod lighting;
 RS
 if [[ $# == 1 ]]; then
     ln -s "$board/tools/factory_control_tests.rs" "$tmp/src/factory_control_tests.rs"
@@ -72,7 +80,7 @@ import sys
 from pathlib import Path
 
 files = {Path(f["filename"]).name: f["summary"]["lines"] for f in json.load(sys.stdin)["data"][0]["files"]}
-for module in ["matrix_map.rs", "lighting_store.rs"]:
+for module in ["matrix_map.rs", "lighting_store.rs", "factory_lighting.rs"]:
     lines = files[module]
     print(f"{module} production line coverage: {lines["percent"]:.2f}%")
     if not lines["count"] or lines["percent"] < 80:

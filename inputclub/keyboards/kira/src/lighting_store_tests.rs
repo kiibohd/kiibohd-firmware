@@ -137,6 +137,9 @@ fn generation_wrap_and_crc_corruption() {
     let mut store = LightingStore::new(flash);
     store.save([4; SETTINGS_LENGTH]).unwrap();
     assert_eq!(store.load(), Ok(Some([4; SETTINGS_LENGTH])));
+    store.0.bytes[0] ^= 1;
+    assert_eq!(store.load(), Ok(Some([4; SETTINGS_LENGTH])));
+    store.0.bytes[0] ^= 1;
     store.0.bytes[40] ^= 1;
     assert_eq!(store.load(), Ok(Some(old.settings)));
     store.0.bytes[0] ^= 1;
