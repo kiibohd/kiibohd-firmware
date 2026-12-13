@@ -10,12 +10,12 @@ members = [
 ]
 
 [workspace.dependencies]
-kll-compiler = { git = "https://github.com/kiibohd/kiibohd-core", rev = "f263b1904b41dfa65376558bb59826b20cbccef9", default-features = false }
+kll-compiler = { git = "https://github.com/kiibohd/kiibohd-core", rev = "fe9da0340f31c68f54edcd6af5d8772f5b74ebc8", default-features = false }
 
 [patch.crates-io]
-kiibohd-hid-io = { git = "https://github.com/kiibohd/kiibohd-core", rev = "f263b1904b41dfa65376558bb59826b20cbccef9" }
-kiibohd-usb = { git = "https://github.com/kiibohd/kiibohd-core", rev = "f263b1904b41dfa65376558bb59826b20cbccef9" }
-kll-core = { git = "https://github.com/kiibohd/kiibohd-core", rev = "f263b1904b41dfa65376558bb59826b20cbccef9" }
+kiibohd-hid-io = { git = "https://github.com/kiibohd/kiibohd-core", rev = "fe9da0340f31c68f54edcd6af5d8772f5b74ebc8" }
+kiibohd-usb = { git = "https://github.com/kiibohd/kiibohd-core", rev = "fe9da0340f31c68f54edcd6af5d8772f5b74ebc8" }
+kll-core = { git = "https://github.com/kiibohd/kiibohd-core", rev = "fe9da0340f31c68f54edcd6af5d8772f5b74ebc8" }
 #atsam4-hal = { path = "../atsam4-hal" }
 #atsam4s8b-pac = { path = "../atsam-pac/pac/atsam4s8b" }
 #hid-io-protocol = { path = "../hid-io-protocol" }
