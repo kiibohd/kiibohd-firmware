@@ -28,7 +28,11 @@ impl Layout {
         let stack_guard = if stack_end < stack_start {
             stack_end.next_multiple_of(GUARD_BYTES)
         } else {
-            assert_eq!(stack_end, SRAM_END, "unexpected flipped stack layout");
+            assert_eq!(
+                stack_end.next_multiple_of(GUARD_BYTES),
+                SRAM_END,
+                "unexpected flipped stack layout"
+            );
             SRAM_START
         };
         assert!(stack_guard + GUARD_BYTES < stack_start);
@@ -127,7 +131,7 @@ mod tests {
             text.clone(),
             0x2001_b440..0x2001_b4f4,
             0x2001_b440,
-            SRAM_END,
+            SRAM_END - 4,
         );
         assert_eq!(
             flip,
