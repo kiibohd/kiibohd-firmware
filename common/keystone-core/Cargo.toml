@@ -1,0 +1,17 @@
+[package]
+name = "keystone-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Shared no_std board maps, crash-safe settings journal, audio renderer, movie compositor, and HID-IO protocol logic for Keystone RTIC and RMK firmware"
+
+# Standalone workspace so host unit tests and both RTIC/RMK firmware trees can reuse it cleanly.
+[workspace]
+
+[features]
+default = []
+defmt = ["dep:defmt"]
+
+[dependencies]
+defmt = { version = "1", optional = true }
+heapless = "0.7"
