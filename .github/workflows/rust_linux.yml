@@ -31,7 +31,7 @@ jobs:
           targets: thumbv7em-none-eabi,x86_64-unknown-linux-gnu
           components: llvm-tools-preview
       - uses: cargo-bins/cargo-binstall@v1.29.0
-      - run: cargo binstall --no-confirm cargo-make
+      - run: cargo binstall --no-confirm cargo-make flip-link
       - name: Cargo Make Check
         run: cargo make check
       - name: Build Keystone KLL intent examples
