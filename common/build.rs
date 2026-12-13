@@ -31,11 +31,23 @@ pub fn build(generate: impl FnOnce(&Filestore, PathBuf, Vec<PathBuf>, PathBuf, L
 
     println!("cargo:rerun-if-env-changed=LINKER_SCRIPT");
 
+    let workspace = PathBuf::from(env::var_os("TOP_LEVEL").expect("TOP_LEVEL in project.env"));
+    let layouts_path = workspace.join("common/layouts");
+    let base_layout = layouts_path.join("base/base.json");
+    println!("cargo:rerun-if-changed={}", base_layout.display());
+    if !base_layout.is_file() {
+        eprintln!(
+            "KLL layout file is missing: {}. Run `git submodule update --init -- common/layouts` from the repository root, then rebuild.",
+            base_layout.display()
+        );
+        std::process::exit(1);
+    }
+
     // Setup memory map for linker
     let linker_file = if env::var_os("CARGO_FEATURE_SRAM_QUALIFICATION").is_some() {
         PathBuf::from("memory-sram.x")
     } else {
-        PathBuf::from(env::var_os("TOP_LEVEL").unwrap()).join(env::var_os("LINKER_SCRIPT").unwrap())
+        workspace.join(env::var_os("LINKER_SCRIPT").unwrap())
     };
     let memory_x = std::fs::read_to_string(&linker_file)
         .unwrap_or_else(|_| panic!("Unable to read file: {:?}", linker_file));
@@ -123,7 +135,6 @@ pub fn build(generate: impl FnOnce(&Filestore, PathBuf, Vec<PathBuf>, PathBuf, L
     }
 
     // Retrieve layouts
-    let layouts_path = PathBuf::from(env::var_os("TOP_LEVEL").unwrap()).join("common/layouts");
     let layouts = Layouts::from_dir(layouts_path);
     generate(
         &filestore,

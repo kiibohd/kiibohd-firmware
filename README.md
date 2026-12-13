@@ -17,6 +17,13 @@ The RMK builds have their own build and hardware qualification guides for [Kira]
 
 ## Environment Setup
 
+After cloning, run this command from the repository root to fetch the HID usage
+layouts required by the RTIC KLL build scripts.
+
+```sh
+git submodule update --init -- common/layouts
+```
+
 To build you'll need the following tools installed:
 ```bash
 rustup install nightly
