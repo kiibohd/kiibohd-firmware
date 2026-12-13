@@ -34,8 +34,11 @@ print(f'kll-core = {{ git = {json.dumps(git)}, rev = {json.dumps(revision)} }}')
 PY
 
 mkdir "$tmp/src"
-for file in matrix_map matrix_map_tests lighting_store lighting_store_tests factory_lighting factory_lighting_tests; do
+for file in matrix_map matrix_map_tests factory_lighting factory_lighting_tests; do
     ln -s "$board/src/$file.rs" "$tmp/src/$file.rs"
+done
+for file in lighting_controls lighting_store lighting_store_tests; do
+    ln -s "$workspace/common/sam4-rtic/$file.rs" "$tmp/src/$file.rs"
 done
 ln -s "$workspace/common/sam4s_mpu.rs" "$tmp/src/sam4s_mpu.rs"
 ln -s "$workspace/common/sam4-rmk/lighting.rs" "$tmp/src/lighting.rs"
@@ -44,9 +47,17 @@ cat > "$tmp/src/lib.rs" <<'RS'
 #[cfg(test)]
 mod matrix_map;
 #[cfg(test)]
+pub const LIGHTING_SETTINGS_LENGTH: usize = 15;
+#[cfg(test)]
+const LIGHTING_RECORD_LENGTH: usize = 32;
+#[cfg(test)]
+const LIGHTING_SETTINGS_MAGIC: [u8; 4] = *b"KIR1";
+#[cfg(test)]
 mod lighting_store;
 #[cfg(test)]
 mod factory_lighting;
+#[cfg(test)]
+mod lighting_controls;
 #[cfg(test)]
 mod lighting;
 #[cfg(test)]
@@ -63,8 +74,11 @@ if [[ $# == 1 ]]; then
     KIRA_FACTORY_KLL=$(realpath "$1")
 fi
 
-RUSTFLAGS="${RUSTFLAGS:-} -C instrument-coverage" cargo test --no-run --target "$host" \
-    --target-dir "$tmp/target" --manifest-path "$tmp/Cargo.toml" --message-format=json > "$tmp/artifacts"
+if ! RUSTFLAGS="${RUSTFLAGS:-} -C instrument-coverage" cargo test --no-run --target "$host" \
+    --target-dir "$tmp/target" --manifest-path "$tmp/Cargo.toml" --message-format=json > "$tmp/artifacts"; then
+    python3 -c 'import json, sys; [sys.stderr.write(m["message"]["rendered"] or "") for line in sys.stdin if (m := json.loads(line)).get("reason") == "compiler-message"]' < "$tmp/artifacts"
+    exit 1
+fi
 executable=$(python3 - "$tmp/artifacts" <<'PY'
 import json
 import sys

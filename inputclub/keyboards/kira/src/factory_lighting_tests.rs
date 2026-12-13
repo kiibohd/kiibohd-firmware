@@ -1,5 +1,6 @@
 use super::*;
-use crate::lighting::Mode;
+use crate::lighting::{BRIGHTNESS_LIMIT, Mode};
+use kll_core::pixel::{AnimationControl, GammaControl, LedControl};
 
 #[test]
 fn factory_controls_preserve_modes_and_bound_frame_timing() {

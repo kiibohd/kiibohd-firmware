@@ -21,14 +21,14 @@ enum Fault {
 }
 
 struct Flash {
-    bytes: [u8; 64],
+    bytes: [u8; 2 * RECORD_LENGTH],
     fault: Fault,
 }
 
 impl Flash {
     fn blank() -> Self {
         Self {
-            bytes: [0xff; 64],
+            bytes: [0xff; 2 * RECORD_LENGTH],
             fault: Fault::None,
         }
     }
@@ -57,7 +57,7 @@ impl ReadNorFlash for Flash {
 
 impl NorFlash for Flash {
     const WRITE_SIZE: usize = 8;
-    const ERASE_SIZE: usize = 32;
+    const ERASE_SIZE: usize = RECORD_LENGTH;
 
     fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), Failure> {
         let offset = offset as usize;
@@ -140,7 +140,7 @@ fn generation_wrap_and_crc_corruption() {
     store.0.bytes[0] ^= 1;
     assert_eq!(store.load(), Ok(Some([4; SETTINGS_LENGTH])));
     store.0.bytes[0] ^= 1;
-    store.0.bytes[40] ^= 1;
+    store.0.bytes[RECORD_LENGTH + 8] ^= 1;
     assert_eq!(store.load(), Ok(Some(old.settings)));
     store.0.bytes[0] ^= 1;
     assert_eq!(store.load(), Ok(None));

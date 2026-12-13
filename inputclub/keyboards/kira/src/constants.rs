@@ -43,4 +43,5 @@ pub const KIRA_IDENTITY: kiibohd_atsam4s::BoardIdentity = kiibohd_atsam4s::Board
     hidio_name: HIDIO_DEVICE_NAME,
     hidio_vendor: HIDIO_DEVICE_VENDOR,
     hidio_firmware: HIDIO_FIRMWARE_NAME,
+    terminal_controls: false,
 };

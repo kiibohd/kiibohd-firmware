@@ -13,7 +13,7 @@ use heapless::{String, Vec};
 use kiibohd_hid_io::*;
 
 #[cfg(feature = "hall-effect")]
-use crate::hall_effect::{SensorMode, SILO_ATSAM4S_LC605_GAIN_2X, SILO_ATSAM4S_LC605_GAIN_4X};
+use crate::hall_effect::{SILO_ATSAM4S_LC605_GAIN_2X, SILO_ATSAM4S_LC605_GAIN_4X, SensorMode};
 
 #[derive(defmt::Format)]
 pub struct ManufacturingConfig {
@@ -53,6 +53,7 @@ pub struct HidioInterface<const H: usize> {
     firmware_version: &'static str,
     identity: super::BoardIdentity,
     flash_request: Option<bool>,
+    pub terminal_command: Option<super::terminal::Command>,
 }
 
 impl<const H: usize> HidioInterface<H> {
@@ -106,6 +107,7 @@ impl<const H: usize> HidioInterface<H> {
             firmware_version,
             identity,
             flash_request: None,
+            terminal_command: None,
         }
     }
     /// Enable HID-IO flash requests on boards that implement a bootloader handoff.
@@ -211,6 +213,14 @@ impl<const H: usize> KiibohdCommandInterface<H> for HidioInterface<H> {
         channels.copy_from_slice(&data.data);
 
         Ok(h0026::Ack {})
+    }
+
+    fn h0031_terminalinput(&mut self, data: h0031::Cmd<H>) -> bool {
+        if !self.identity.terminal_controls || self.terminal_command.is_some() {
+            return false;
+        }
+        self.terminal_command = super::terminal::Command::parse(&data.command);
+        self.terminal_command.is_some()
     }
 
     fn h0050_manufacturing_cmd(&mut self, data: h0050::Cmd) -> Result<h0050::Ack, h0050::Nak> {

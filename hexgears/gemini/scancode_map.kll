@@ -22,13 +22,9 @@ S10 : U"F9";
 S11 : U"F10";
 S12 : U"F11";
 S13 : U"F12";
-S14 : U"PrintScreen";
-S15 : U"Volume Down";
-#S15 +: CONS"Volume Down"; # TODO
-S16 : U"Volume Up";
-#S16 +: CONS"Volume Up"; # TODO
-
-# Number Row (20-36)
+S15 : U"PrintScreen";
+S16 : U"Volume Down";
+S17 : U"Volume Up";
 S20 : U"Backtick";
 S21 : U"1";
 S22 : U"2";
@@ -46,8 +42,6 @@ S33 : U"Backspace";
 S34 : U"Insert";
 S35 : U"Home";
 S36 : U"PageUp";
-
-# Top Alphabet Row (39-55)
 S39 : U"Tab";
 S40 : U"Q";
 S41 : U"W";
@@ -65,8 +59,6 @@ S52 : U"Backslash";
 S53 : U"Delete";
 S54 : U"End";
 S55 : U"PageDown";
-
-# Middle Alphabet Row (58-70)
 S58 : U"CapsLock";
 S59 : U"A";
 S60 : U"S";
@@ -79,51 +71,31 @@ S66 : U"K";
 S67 : U"L";
 S68 : U"Semicolon";
 S69 : U"Quote";
-S70 : U"Enter";
-
-# Bottom Alphabet Row (77-89)
+S71 : U"Enter";
 S77 : U"LShift";
-S78 : U"Z";
-S79 : U"X";
-S80 : U"C";
-S81 : U"V";
-S82 : U"B";
-S83 : U"N";
-S84 : U"M";
-S85 : U"Comma";
-S86 : U"Period";
-S87 : U"Slash";
-S88 : U"RShift";
-S89 : U"Up";
-
-# Modifier Row (96-106)
+S79 : U"Z";
+S80 : U"X";
+S81 : U"C";
+S82 : U"V";
+S83 : U"B";
+S84 : U"N";
+S85 : U"M";
+S86 : U"Comma";
+S87 : U"Period";
+S88 : U"Slash";
+S90 : U"RShift";
+S92 : U"Up";
 S96 : U"LCtrl";
 S97 : U"LGUI";
 S98 : U"LAlt";
-S99 : U"Space";
-S100 : U"RAlt";
-S101 : U"App";
-#S102 : Layer[1]; # TODO
-S103 : U"RCtrl";
-S104 : U"Left";
-S105 : U"Down";
-S106 : U"Right";
-
-
-# Global Brightness
-# 0xFF (255) is the max
-ISSI_Global_Brightness = 128; # Half brightness
-
-
-# FPS Target
-# Each ISSI chip setup has a different optimal framerate.
-# This setting specifies a target frame rate. This is sort've like "V-Sync" on monitors.
-# So the framerate will not go above this amount.
-# If the framerate goes below, ledFPS cli will issue warnings when enabled.
-ISSI_FrameRate_ms => ISSI_FrameRate_ms_define;
-ISSI_FrameRate_ms = 12; # 1000 / <ISSI_FrameRate_ms> = 83.33 fps
-
-
+S101 : U"Space";
+S105 : U"RAlt";
+S106 : U"App";
+S108 : Layer[1];
+S109 : U"RCtrl";
+S110 : U"Left";
+S111 : U"Down";
+S112 : U"Right";
 
 ### Gamma Correction ###
 LEDGamma = 2.2; # Windows defaults to 2.2

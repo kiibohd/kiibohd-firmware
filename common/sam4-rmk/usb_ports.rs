@@ -3,6 +3,7 @@
 pub struct UsbPorts {
     next_check: u32,
     settle_ms: u32,
+    manual: Option<u32>,
 }
 
 impl UsbPorts {
@@ -10,11 +11,24 @@ impl UsbPorts {
         Self {
             next_check: now.wrapping_add(1_000),
             settle_ms: 1_000,
+            manual: None,
         }
+    }
+
+    /// Allow the USB terminal acknowledgement to leave before switching.
+    pub fn request_switch(&mut self, now: u32) {
+        self.manual = Some(now.wrapping_add(50));
     }
 
     /// A suspended host still owns the connector. Keep it selected so it can resume.
     pub fn should_switch(&mut self, now: u32, has_host: bool) -> bool {
+        if let Some(deadline) = self.manual {
+            if (now.wrapping_sub(deadline) as i32) < 0 {
+                return false;
+            }
+            *self = Self::new(now);
+            return true;
+        }
         if has_host {
             *self = Self::new(now);
             return false;

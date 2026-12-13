@@ -1,0 +1,3 @@
+# Keep the keyboard-page and consumer-page reports from the factory volume keys.
+S16 : U"Volume Down" + CONS"Volume Down";
+S17 : U"Volume Up" + CONS"Volume Up";

@@ -8,6 +8,9 @@
 #![no_std]
 
 pub mod constants;
+#[path = "../../sam4-rtic/terminal.rs"]
+pub mod terminal;
+
 mod hidio;
 
 #[cfg(feature = "hall-effect")]
@@ -46,18 +49,18 @@ use hal::{
     watchdog::Watchdog,
 };
 use heapless::{
-    spsc::{Consumer, Producer, Queue},
     String,
+    spsc::{Consumer, Producer, Queue},
 };
 use kiibohd_hid_io::*;
 use kiibohd_usb::HidCountryCode;
 use usb::{
+    UdpBus,
     usb_device::{
         self,
         bus::UsbBusAllocator,
         device::{StringDescriptors, UsbDeviceBuilder, UsbDeviceState, UsbVidPid},
     },
-    UdpBus,
 };
 
 // ----- Types -----
@@ -286,6 +289,7 @@ pub struct BoardIdentity {
     pub hidio_name: &'static str,
     pub hidio_vendor: &'static str,
     pub hidio_firmware: &'static str,
+    pub terminal_controls: bool,
 }
 
 impl Default for BoardIdentity {
@@ -298,6 +302,7 @@ impl Default for BoardIdentity {
             hidio_name: HIDIO_DEVICE_NAME,
             hidio_vendor: HIDIO_DEVICE_VENDOR,
             hidio_firmware: HIDIO_FIRMWARE_NAME,
+            terminal_controls: false,
         }
     }
 }
@@ -347,6 +352,9 @@ pub fn usb_init(
         firmware_version,
         identity,
     );
+    if identity.terminal_controls {
+        ids.push(HidIoCommandId::TerminalCmd).unwrap();
+    }
     if allow_dfu {
         ids.push(HidIoCommandId::FlashMode).unwrap();
         interface.enable_flash_requests();
