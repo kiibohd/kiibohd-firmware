@@ -15,6 +15,22 @@ The RTIC builds include [Kira](inputclub/keyboards/kira) and [Gemini Dusk/Dawn](
 
 The RMK builds have their own build and hardware qualification guides for [Kira](inputclub/keyboards/kira-rmk) and [Gemini Dusk/Dawn](hexgears/gemini-rmk).
 
+### RTIC keyboard macros
+
+Comma-separated keyboard results send a distinct tap for each usage, including repeated keypad digits. A macro releases only its own modifier hold, so a modifier held by another mapping stays active. These fixes apply to the Rust RTIC builds. The original C controller firmware is unchanged.
+
+To qualify the behavior on hardware, use a test copy of the board's KLL map with a repeated keypad sequence and a Shift chord followed by a separate letter.
+
+```kll
+U"F1" : U"P0", U"P1", U"P3", U"P3";
+U"F2" : U"LShift" + U"A", U"B";
+U"F3" : U"RShift" + U"A", U"B";
+```
+
+In a USB capture, check for a keypad 3 release between its two presses. Hold physical Right Shift while triggering F2 and F3 separately. In both cases Right Shift must stay set until you release it. Check both Boot and NKRO report modes.
+
+See the original reports for [repeated keys](https://github.com/kiibohd/kll-spec/issues/6) and [modifier holds](https://github.com/kiibohd/kll-spec/issues/1).
+
 ## Environment Setup
 
 After cloning, run this command from the repository root to fetch the HID usage
