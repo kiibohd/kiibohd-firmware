@@ -7,6 +7,9 @@ compile_error!("Use --no-default-features --features sram-qualification for the 
 mod keymap;
 mod sam4_usb;
 
+#[path = "../../../../common/kira_mpu.rs"]
+mod mpu;
+
 use atsam4_hal::{
     clock::{ClockController, MainClock, SlowClock, get_master_clock_frequency},
     define_pin_map,
@@ -156,6 +159,7 @@ async fn main(_spawner: Spawner) {
     core.SYST.disable_interrupt();
     core.SYST.disable_counter();
     SCB::clear_pendst();
+    mpu::configure(&mut core.MPU);
 
     let mut watchdog = Watchdog::new(p.WDT);
     watchdog.feed();

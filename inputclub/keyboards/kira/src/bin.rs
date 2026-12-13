@@ -8,6 +8,9 @@
 #![no_std]
 #![no_main]
 
+#[path = "../../../../common/kira_mpu.rs"]
+mod mpu;
+
 use crate::constants::*;
 use atsam4_hal::{
     ToggleableOutputPin,
@@ -149,6 +152,8 @@ mod app {
             usb_bus: Option<UsbBusAllocator<UdpBus>> = None,
     ])]
     fn init(cx: init::Context) -> (Shared, Local) {
+        let mut mpu = cx.core.MPU;
+        mpu::configure(&mut mpu);
         let (wdt, mut clocks, chip, mut tc0_chs, rtt, gpio_ports, efc0) =
             kiibohd_atsam4s::initial_init(
                 cx.device.CHIPID,

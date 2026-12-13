@@ -36,6 +36,14 @@ frame period, and gamma. Saved settings include the frame period. The remaining
 Lighting-layer bindings require the KLL animation tables, preset rotation, and
 fade engine.
 
+### CPU memory protection
+
+Kira enables the Cortex-M4 MPU at startup. A 32-byte no-access region guards
+the low end of the main stack. SRAM is execute-never in 16 KiB subregions that
+contain neither the application's SRAM-resident code nor initialized data
+containing the HAL's RAM-resident flash routines. PDC/DMA accesses are outside
+the CPU MPU's enforcement.
+
 ### Running the hardware smoke test
 
 Load the RTIC binary onto the board or use an SRAM qualification build over
