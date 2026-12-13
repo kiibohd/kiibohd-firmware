@@ -1147,8 +1147,7 @@ dependencies = [
 [[package]]
 name = "kiibohd-hall-effect"
 version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8acbb3b981903c87b49795b2e5505b78c5484eb9442204f82d2809d08aabdf5"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=023c53c5d0f1a10b114b7e22b495f5b7f46c9baf#023c53c5d0f1a10b114b7e22b495f5b7f46c9baf"
 dependencies = [
  "defmt 0.3.101",
  "heapless 0.7.17",
@@ -1172,7 +1171,7 @@ dependencies = [
 [[package]]
 name = "kiibohd-hid-io"
 version = "0.1.7"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=cd7c68f67bb97cc4b47de0c8adc215cd240ce457#cd7c68f67bb97cc4b47de0c8adc215cd240ce457"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=023c53c5d0f1a10b114b7e22b495f5b7f46c9baf#023c53c5d0f1a10b114b7e22b495f5b7f46c9baf"
 dependencies = [
  "defmt 0.3.101",
  "heapless 0.7.17",
@@ -1197,7 +1196,7 @@ dependencies = [
 [[package]]
 name = "kiibohd-usb"
 version = "0.2.0"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=cd7c68f67bb97cc4b47de0c8adc215cd240ce457#cd7c68f67bb97cc4b47de0c8adc215cd240ce457"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=023c53c5d0f1a10b114b7e22b495f5b7f46c9baf#023c53c5d0f1a10b114b7e22b495f5b7f46c9baf"
 dependencies = [
  "defmt 1.2.0",
  "heapless 0.7.17",
@@ -1235,7 +1234,7 @@ dependencies = [
 [[package]]
 name = "kll-compiler"
 version = "0.1.4"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=cd7c68f67bb97cc4b47de0c8adc215cd240ce457#cd7c68f67bb97cc4b47de0c8adc215cd240ce457"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=023c53c5d0f1a10b114b7e22b495f5b7f46c9baf#023c53c5d0f1a10b114b7e22b495f5b7f46c9baf"
 dependencies = [
  "alphanumeric-sort",
  "derive-object-merge",
@@ -1252,7 +1251,7 @@ dependencies = [
 [[package]]
 name = "kll-core"
 version = "0.1.9"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=cd7c68f67bb97cc4b47de0c8adc215cd240ce457#cd7c68f67bb97cc4b47de0c8adc215cd240ce457"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=023c53c5d0f1a10b114b7e22b495f5b7f46c9baf#023c53c5d0f1a10b114b7e22b495f5b7f46c9baf"
 dependencies = [
  "byteorder",
  "defmt 0.3.101",
@@ -1267,7 +1266,7 @@ dependencies = [
 [[package]]
 name = "kll-hid"
 version = "0.1.3"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=cd7c68f67bb97cc4b47de0c8adc215cd240ce457#cd7c68f67bb97cc4b47de0c8adc215cd240ce457"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=023c53c5d0f1a10b114b7e22b495f5b7f46c9baf#023c53c5d0f1a10b114b7e22b495f5b7f46c9baf"
 dependencies = [
  "defmt 0.3.101",
  "num_enum 0.7.6",
@@ -1276,7 +1275,7 @@ dependencies = [
 [[package]]
 name = "layouts-rs"
 version = "0.1.1"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=cd7c68f67bb97cc4b47de0c8adc215cd240ce457#cd7c68f67bb97cc4b47de0c8adc215cd240ce457"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=023c53c5d0f1a10b114b7e22b495f5b7f46c9baf#023c53c5d0f1a10b114b7e22b495f5b7f46c9baf"
 dependencies = [
  "derive-object-merge",
  "glob",

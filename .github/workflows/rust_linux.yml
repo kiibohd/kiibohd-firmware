@@ -34,6 +34,17 @@ jobs:
       - run: cargo binstall --no-confirm cargo-make
       - name: Cargo Make Check
         run: cargo make check
+      - name: Build Keystone KLL intent examples
+        run: |
+          keystone=inputclub/keyboards/keystone
+          intent_map=$(mktemp)
+          trap 'rm -f "$intent_map"' EXIT
+          for variant in fullsize tkl; do
+            sed -e '/^S1 : U"Esc";$/d' -e '/^S13 : U"F12";$/d' "$keystone/$variant/scancode_map.kll" > "$intent_map"
+            cat "$keystone/intent-demo.kll" >> "$intent_map"
+            KLL_BASEMAP="$intent_map" cargo build --locked --release --target thumbv7em-none-eabi \
+              --config common/cargo/config_atsam4s8b.toml --manifest-path "$keystone/$variant/Cargo.toml"
+          done
       - name: Kira RTIC host tests and coverage
         run: |
           generated=$(find target/thumbv7em-none-eabi -path '*/build/kira96*/out/generated_kll.rs' -print -quit)

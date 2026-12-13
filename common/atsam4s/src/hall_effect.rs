@@ -31,6 +31,86 @@ pub type HallMatrix<const CSIZE: usize, const MSIZE: usize> =
     Matrix<PioX<Output<PushPull>>, CSIZE, MSIZE, INVERT_STROBE>;
 pub type TCC0 = TimerCounterChannel<TC0, Tc0Clock<Enabled>, 0, TCC0_FREQ>;
 
+/// The KLL reverse lookup takes logical scancodes, while the Hall matrix
+/// stores samples by physical row and column.
+pub struct LogicalMatrix<'a, const CSIZE: usize, const MSIZE: usize> {
+    pub matrix: &'a HallMatrix<CSIZE, MSIZE>,
+    pub scancodes: &'a [u8],
+}
+
+impl<const CSIZE: usize, const MSIZE: usize> KeyScanning<MAX_PER_KEY_EVENTS>
+    for LogicalMatrix<'_, CSIZE, MSIZE>
+{
+    fn generate_events(
+        &self,
+        index: usize,
+    ) -> kll_core::layout::TriggerEventIterator<MAX_PER_KEY_EVENTS> {
+        use kll_core::{layout::TriggerEventIterator, trigger::Phro, TriggerEvent};
+
+        let physical = self
+            .scancodes
+            .iter()
+            .position(|&scan| usize::from(scan) == index);
+        let Some(Ok(sense)) = physical
+            .filter(|_| index != 0)
+            .and_then(|position| self.matrix.state(position))
+        else {
+            return TriggerEventIterator::new(heapless::Vec::new());
+        };
+        let events = sense
+            .trigger_events::<MAX_PER_KEY_EVENTS>(index, false)
+            .filter_map(|event| match event {
+                TriggerEvent::Switch {
+                    state: Phro::Release,
+                    index,
+                    last_state,
+                } => Some(TriggerEvent::Switch {
+                    state: Phro::Off,
+                    index,
+                    last_state,
+                }),
+                TriggerEvent::Switch { .. } => Some(event),
+                _ => None,
+            })
+            .collect();
+        TriggerEventIterator::new(events)
+    }
+}
+
+pub fn handle_layer_action(action: kll_core::CapabilityRun, layers: &mut LayerState) -> bool {
+    use kll_core::{CapabilityEvent, CapabilityRun, TriggerEvent};
+    match action {
+        CapabilityRun::LayerState {
+            layer,
+            layer_state,
+            state,
+        } => {
+            let active = match state {
+                CapabilityEvent::Initial => true,
+                CapabilityEvent::Last => false,
+                _ => return false,
+            };
+            let transition = layers.set_layer_flag(layer, layer_state, active);
+            if transition == TriggerEvent::None {
+                return false;
+            }
+            if layers
+                .process_trigger::<MAX_LAYER_LOOKUP_SIZE>(transition)
+                .is_err()
+            {
+                defmt::warn!("Could not queue Keystone layer transition");
+                return false;
+            }
+            true
+        }
+        CapabilityRun::HidProtocol { .. } => false,
+        action => {
+            defmt::warn!("Unsupported Keystone KLL action: {:?}", action);
+            false
+        }
+    }
+}
+
 // ----- Enums -----
 
 /// Sets the ADC clock dynamically
@@ -71,15 +151,21 @@ pub fn init<const CSIZE: usize, const RSIZE: usize, const MSIZE: usize>(
     cols: [PioX<Output<PushPull>>; CSIZE],
     sense_pins: &mut SensePins,
     tcc0: &mut TCC0,
+    analog_distance_keys: &[u16],
 ) -> (
     hal::adc::AdcDma<hal::adc::SingleSequence>,
     HallMatrix<CSIZE, MSIZE>,
 ) {
     // Setup hall effect matrix
     defmt::trace!("HE Matrix initialization");
+    let mode = if analog_distance_keys.is_empty() {
+        DEFAULT_ADC_ANALYSIS_MODE
+    } else {
+        SensorMode::Normal(&SILO_ATSAM4S_LC605_GAIN_4X)
+    };
     let mut matrix = HallMatrix::new(
         cols,
-        DEFAULT_ADC_ANALYSIS_MODE,
+        mode,
         DEFAULT_ACTIVATION_DIST,
         DEFAULT_DEACTIVATION_DIST,
     )
@@ -117,13 +203,7 @@ pub fn init<const CSIZE: usize, const RSIZE: usize, const MSIZE: usize>(
     tcc0.clock_input(TCC0_DIV);
 
     // Setup default analysis mode
-    let mut adc = set_analysis_mode::<RSIZE>(
-        DEFAULT_ADC_ANALYSIS_MODE,
-        DEFAULT_ADC_CLOCK,
-        adc,
-        tcc0,
-        sense_pins,
-    );
+    let mut adc = set_analysis_mode::<RSIZE>(mode, DEFAULT_ADC_CLOCK, adc, tcc0, sense_pins);
 
     // Finalize ADC setup
     adc.enable_rxbuff_interrupt();
@@ -331,6 +411,7 @@ pub fn adc_irq<
     manu_test_data: &mut heapless::Vec<u8, { kiibohd_hid_io::MESSAGE_LEN - 4 }>,
     matrix: &mut HallMatrix<CSIZE, MSIZE>,
     switch_remap: &[u8],
+    analog_distance_keys: &[u16],
 ) -> usize {
     // Current strobe
     let strobe = matrix.strobe();
@@ -413,15 +494,34 @@ pub fn adc_irq<
                         }
                     }
 
-                    // Generate KLL trigger events
+                    let scan = u16::from(switch_remap[index]);
+                    if scan == 0 {
+                        continue;
+                    }
+
+                    let depth_enabled = analog_distance_keys.binary_search(&scan).is_ok();
+                    let intent = if depth_enabled {
+                        sense.intent_event(scan)
+                    } else {
+                        None
+                    };
                     for event in sense
-                        .trigger_events::<MAX_PER_KEY_EVENTS>(switch_remap[index] as usize, false)
+                        .trigger_events::<MAX_PER_KEY_EVENTS>(usize::from(scan), false)
+                        .chain(intent)
                     {
                         let hidio_event = HidIoEvent::TriggerEvent(event);
 
-                        // Enqueue KLL trigger event
-                        let ret = layer_state.process_trigger::<MAX_LAYER_LOOKUP_SIZE>(event);
-                        assert!(ret.is_ok(), "Failed to enqueue: {:?} - {:?}", event, ret);
+                        if matches!(event, kll_core::TriggerEvent::Switch { .. })
+                            || (depth_enabled
+                                && matches!(
+                                    event,
+                                    kll_core::TriggerEvent::AnalogDistanceMotion { .. }
+                                        | kll_core::TriggerEvent::AnalogIntent { .. }
+                                ))
+                        {
+                            let ret = layer_state.process_trigger::<MAX_LAYER_LOOKUP_SIZE>(event);
+                            assert!(ret.is_ok(), "Failed to enqueue: {:?} - {:?}", event, ret);
+                        }
 
                         // Enqueue HID-IO trigger event
                         if let Err(err) = hidio_intf.process_event(hidio_event) {

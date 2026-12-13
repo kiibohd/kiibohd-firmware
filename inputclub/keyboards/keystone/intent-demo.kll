@@ -1,0 +1,7 @@
+# Replace the digital Escape and F12 bindings at S1 and S13 before adding this example.
+# The base map defines the travel reference. Implicit HID actions emit taps.
+S1(DepthIntentAtLeast:30) + S1(DepthIntentBelow:75) : U"F13";
+S1(DepthIntentAtLeast:75) : U"F14";
+S13(DepthPress:30) : U"F16";
+S13(DepthPress:75) : U"F17";
+S13(DepthRelease:75) : U"F18";

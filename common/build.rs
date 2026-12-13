@@ -30,6 +30,7 @@ pub fn build(generate: impl FnOnce(&Filestore, PathBuf, Vec<PathBuf>, PathBuf, L
     dotenvy::from_filename("project.env").ok();
 
     println!("cargo:rerun-if-env-changed=LINKER_SCRIPT");
+    println!("cargo:rerun-if-env-changed=KLL_BASEMAP");
 
     let workspace = PathBuf::from(env::var_os("TOP_LEVEL").expect("TOP_LEVEL in project.env"));
     let layouts_path = workspace.join("common/layouts");

@@ -167,6 +167,7 @@ mod app {
             ],
             &mut sense_pins,
             &mut tcc0,
+            kll::ANALOG_DISTANCE_KEYS,
         );
 
         // Setup kll-core
@@ -462,22 +463,17 @@ mod app {
                 );
             });
 
-            // Process macros
-            kiibohd_atsam4s::macro_process_task::<CSIZE, MSIZE, Matrix>(
+            let mut logical_matrix = kiibohd_atsam4s::hall_effect::LogicalMatrix {
+                matrix,
+                scancodes: SWITCH_REMAP,
+            };
+            kiibohd_atsam4s::macro_process_task::<CSIZE, MSIZE, _>(
                 cx.local.ctrl_producer,
                 cx.local.kbd_producer,
                 cx.local.mouse_producer,
                 layer_state,
-                matrix,
-                |action, _| {
-                    if !matches!(
-                        action,
-                        kiibohd_atsam4s::kll_core::CapabilityRun::HidProtocol { .. }
-                    ) {
-                        panic!("{:?} is unsupported by this keyboard", action);
-                    }
-                    false
-                },
+                &mut logical_matrix,
+                kiibohd_atsam4s::hall_effect::handle_layer_action,
             );
         });
 
@@ -542,6 +538,7 @@ mod app {
                         manu_test_data,
                         matrix,
                         SWITCH_REMAP,
+                        kll::ANALOG_DISTANCE_KEYS,
                     );
 
                 // Process macros after full strobe cycle
