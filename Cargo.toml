@@ -9,10 +9,13 @@ members = [
     "inputclub/keyboards/kira",
 ]
 
+[workspace.dependencies]
+kll-compiler = { git = "https://github.com/kiibohd/kiibohd-core", rev = "cd7c68f67bb97cc4b47de0c8adc215cd240ce457", default-features = false }
+
 [patch.crates-io]
-kiibohd-hid-io = { git = "https://github.com/kiibohd/kiibohd-core", rev = "9f54004ee321875e6e4984084e27619c4bcba41e" }
-kiibohd-usb = { git = "https://github.com/kiibohd/kiibohd-core", rev = "9f54004ee321875e6e4984084e27619c4bcba41e" }
-kll-core = { git = "https://github.com/kiibohd/kiibohd-core", rev = "9f54004ee321875e6e4984084e27619c4bcba41e" }
+kiibohd-hid-io = { git = "https://github.com/kiibohd/kiibohd-core", rev = "cd7c68f67bb97cc4b47de0c8adc215cd240ce457" }
+kiibohd-usb = { git = "https://github.com/kiibohd/kiibohd-core", rev = "cd7c68f67bb97cc4b47de0c8adc215cd240ce457" }
+kll-core = { git = "https://github.com/kiibohd/kiibohd-core", rev = "cd7c68f67bb97cc4b47de0c8adc215cd240ce457" }
 #atsam4-hal = { path = "../atsam4-hal" }
 #atsam4s8b-pac = { path = "../atsam-pac/pac/atsam4s8b" }
 #hid-io-protocol = { path = "../hid-io-protocol" }
