@@ -20,6 +20,7 @@ use kiibohd_atsam4s::{
         prelude::*,
         timer::TimerCounterChannel,
         watchdog::Watchdog,
+        OutputPin,
     },
     heapless::{
         self,
@@ -131,6 +132,8 @@ mod app {
 
         // Setup pins
         let mut pins = Pins::new(gpio_ports, &cx.device.MATRIX);
+        // Park optional solenoid MOSFET gate low at boot.
+        let _ = pins.solenoid.set_low();
         let mut sense_pins = kiibohd_atsam4s::hall_effect::SensePins {
             sense1: pins.sense1,
             sense2: pins.sense2,
