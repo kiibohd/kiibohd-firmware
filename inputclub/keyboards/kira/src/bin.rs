@@ -9,25 +9,27 @@
 #![no_main]
 
 use crate::constants::*;
+use atsam4_hal::{
+    ToggleableOutputPin,
+    clock::{Enabled, MainClock, SlowClock, Tc0Clock, Tc1Clock},
+    gpio::*,
+    pac::{GPBR, TC0, TWI0, TWI1},
+    prelude::*,
+    timer::TimerCounterChannel,
+    twi::{
+        Twi0, Twi1,
+        pdc::{self, AsyncTwi},
+    },
+    udp::{UdpBus, usb_device::bus::UsbBusAllocator, usb_device::device::UsbDeviceState},
+    watchdog::Watchdog,
+};
+
 use embedded_hal::digital::OutputPin;
 use futures_util::future::join;
 use is31fl3733::{Is31fl3733, Sync};
 use kiibohd_atsam4s::{
     self, LayerState, UsbState,
     constants::*,
-    hal::{
-        ToggleableOutputPin,
-        clock::{Enabled, MainClock, SlowClock, Tc0Clock, Tc1Clock},
-        gpio::*,
-        pac::{GPBR, TC0, TWI0, TWI1},
-        prelude::*,
-        timer::TimerCounterChannel,
-        twi::{
-            Twi0, Twi1,
-            pdc::{self, AsyncTwi},
-        },
-        watchdog::Watchdog,
-    },
     heapless::{
         Deque, String, Vec,
         spsc::{Consumer, Producer, Queue},
@@ -35,7 +37,6 @@ use kiibohd_atsam4s::{
     kiibohd_hid_io::{self, Commands, h0051},
     kiibohd_usb,
     kll_core::{CapabilityEvent, CapabilityRun, StorageOperation, TriggerEvent, hid::Protocol},
-    usb::{UdpBus, usb_device::bus::UsbBusAllocator, usb_device::device::UsbDeviceState},
 };
 use kira96::{Pins, factory_lighting, kll, lighting_store::LightingStore};
 use rtic_monotonics::systick::prelude::*;
@@ -57,7 +58,7 @@ mod led;
 // RTIC requires that unused interrupts are declared in an extern block when
 // using software tasks; these free interrupts will be used to dispatch the
 // software tasks.
-#[rtic::app(device = kiibohd_atsam4s::hal::pac, peripherals = true, dispatchers = [UART1, USART0, USART1, SSC, PWM, ACC, ADC, SPI])]
+#[rtic::app(device = atsam4_hal::pac, peripherals = true, dispatchers = [UART1, USART0, USART1, SSC, PWM, ACC, ADC, SPI])]
 mod app {
     use super::*;
 
@@ -118,7 +119,7 @@ mod app {
         led_shutdown: Pa15<Output<PushPull>>,
         led_reset: Pa17<Output<PushPull>>,
         lighting: kira96::lighting::Lighting,
-        lighting_store: Option<LightingStore<kiibohd_atsam4s::hal::efc::Efc>>,
+        lighting_store: Option<LightingStore<atsam4_hal::efc::Efc>>,
         phase: u32,
         active_frame_period_ms: u8,
         led_test_start: Option<u32>,
@@ -211,7 +212,7 @@ mod app {
         // Each pin belongs to PIOA and is exclusively owned by the matrix.
         const SENSE_MASK: u32 =
             (1 << 26) | (1 << 25) | (1 << 24) | (1 << 13) | (1 << 14) | (1 << 31);
-        let sense_port = unsafe { &*kiibohd_atsam4s::hal::pac::PIOA::ptr() };
+        let sense_port = unsafe { &*atsam4_hal::pac::PIOA::ptr() };
         unsafe {
             sense_port.ifscdr.write_with_zero(|w| w.bits(SENSE_MASK));
             sense_port.ifer.write_with_zero(|w| w.bits(SENSE_MASK));
@@ -323,12 +324,10 @@ mod app {
             // This linker-reserved region is exclusively owned by the LED task.
             let start = &raw mut __kira_lighting_settings;
             let region = unsafe { &mut *start };
-            Some(LightingStore::new(kiibohd_atsam4s::hal::efc::Efc::new(
-                efc0, region,
-            )))
+            Some(LightingStore::new(atsam4_hal::efc::Efc::new(efc0, region)))
         };
         #[cfg(feature = "sram-qualification")]
-        let mut lighting_store: Option<LightingStore<kiibohd_atsam4s::hal::efc::Efc>> = {
+        let mut lighting_store: Option<LightingStore<atsam4_hal::efc::Efc>> = {
             let _ = efc0;
             None
         };
@@ -591,7 +590,7 @@ mod app {
                     }
                 }
             });
-            cortex_m::peripheral::NVIC::pend(kiibohd_atsam4s::hal::pac::Interrupt::UDP);
+            cortex_m::peripheral::NVIC::pend(atsam4_hal::pac::Interrupt::UDP);
         }
 
         let [left, right] = if visual_test {

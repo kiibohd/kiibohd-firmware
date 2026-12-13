@@ -18,7 +18,7 @@ pub mod issi_spi;
 
 #[cfg(feature = "keyscanning")]
 pub mod keyscanning;
-pub mod usb;
+pub use atsam4_hal::udp as usb;
 
 pub use atsam4_hal as hal;
 pub use heapless;
@@ -55,7 +55,7 @@ use usb::{
     usb_device::{
         self,
         bus::UsbBusAllocator,
-        device::{UsbDeviceBuilder, UsbDeviceState, UsbVidPid},
+        device::{StringDescriptors, UsbDeviceBuilder, UsbDeviceState, UsbVidPid},
     },
     UdpBus,
 };
@@ -361,7 +361,7 @@ pub fn usb_init(
     let (ctrl_producer, ctrl_consumer) = ctrl_queue.split();
     let mut udp_bus = hal::udp::UdpBus::new(udp, udp_clock, udp_ddm, udp_ddp);
     udp_bus.remote_wakeup_enabled(true); // Enable hardware support for remote wakeup
-    *usb_bus = Some(UsbBusAllocator::new(UdpBus(udp_bus)));
+    *usb_bus = Some(UsbBusAllocator::new(udp_bus));
     let usb_bus = usb_bus.as_ref().unwrap();
     let usb_hid = HidInterface::new(
         usb_bus,
@@ -372,12 +372,16 @@ pub fn usb_init(
         ctrl_consumer,
     );
     let mut usb_dev = UsbDeviceBuilder::new(usb_bus, UsbVidPid(identity.vid, identity.pid))
-        .manufacturer(identity.manufacturer)
+        .strings(&[StringDescriptors::default()
+            .manufacturer(identity.manufacturer)
+            .product(identity.product)
+            .serial_number(serial_number)])
+        .unwrap()
         .max_packet_size_0(64)
+        .unwrap()
         .max_power(500)
-        .product(identity.product)
+        .unwrap()
         .supports_remote_wakeup(true)
-        .serial_number(serial_number)
         .device_release(firmware_commit_count)
         .build();
 
@@ -410,40 +414,28 @@ pub fn macro_process_task<const CSIZE: usize, const MSIZE: usize, MATRIX>(
 ) where
     MATRIX: kiibohd_keyscanning::KeyScanning<MAX_PER_KEY_EVENTS>,
 {
-    // Confirm off-state lookups
-    layer_state.process_off_state_lookups::<MAX_LAYER_LOOKUP_SIZE, MAX_PER_KEY_EVENTS>(&|index| {
-        matrix.generate_events(index)
-    });
-
-    // Drain any synchronous layer transitions before advancing the scan clock.
-    // Their zero-delay results belong to this same scan.
-    for _ in 0..MAX_LAYERS {
-        let mut emitted_trigger = false;
-        for cap_run in layer_state.finalize_triggers::<MAX_LAYER_LOOKUP_SIZE>() {
-            match cap_run {
+    layer_state.finish_scan::<MAX_LAYER_LOOKUP_SIZE, MAX_PER_KEY_EVENTS>(
+        &|index| matrix.generate_events(index),
+        |capability, layer_state| {
+            match capability {
                 kll_core::CapabilityRun::NoOp { .. } => {}
                 kll_core::CapabilityRun::HidKeyboard { .. }
                 | kll_core::CapabilityRun::HidKeyboardState { .. } => {
-                    if kiibohd_usb::enqueue_keyboard_event(cap_run, kbd_producer).is_err() {
+                    if kiibohd_usb::enqueue_keyboard_event(capability, kbd_producer).is_err() {
                         defmt::warn!("KBD_QUEUE_SIZE too small");
                     }
                 }
                 kll_core::CapabilityRun::HidConsumerControl { .. }
                 | kll_core::CapabilityRun::HidSystemControl { .. } => {
-                    if kiibohd_usb::enqueue_ctrl_event(cap_run, ctrl_producer).is_err() {
+                    if kiibohd_usb::enqueue_ctrl_event(capability, ctrl_producer).is_err() {
                         defmt::warn!("CTRL_QUEUE_SIZE too small");
                     }
                 }
-                action => emitted_trigger |= run_board_action(action, layer_state),
+                action => return run_board_action(action, layer_state),
             }
-        }
-        if !emitted_trigger {
-            break;
-        }
-    }
-
-    // Next time iteration
-    layer_state.increment_time();
+            false
+        },
+    );
 }
 
 /// Sub-task of macro_process when handling HID LED events
@@ -497,7 +489,7 @@ pub fn usb_process_task(
     match cur_state {
         UsbDeviceState::Suspend => {
             if usb_hid.update() && usb_dev.remote_wakeup_enabled() {
-                usb_dev.bus().0.remote_wakeup();
+                usb_dev.bus().remote_wakeup();
             }
         }
         UsbDeviceState::Configured => {

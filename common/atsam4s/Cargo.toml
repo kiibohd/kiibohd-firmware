@@ -25,12 +25,11 @@ is31fl3743b = { version = "0.1.4", optional = true }
 kiibohd-keyscanning = { version = "0.1.5", features = ["kll-core", "defmt"] }
 kiibohd-hall-effect-keyscanning = { version = "0.2.1", features = ["kll-core", "defmt"], optional = true }
 kiibohd-hid-io = { version = "0.1.7", features = ["defmt"] }
-kiibohd-usb = { version = "0.1.7", features = ["kll-core", "defmt"] }
+kiibohd-usb = { version = "0.2.0", features = ["kll-core", "defmt"] }
 kll-core = { version = "0.1.9", default-features = false, features = ["defmt"] }
 nb = "1.0"
 panic-probe = { version = "1", features = ["print-defmt"] }
 paste = "1.0"
-usb-device = "0.2.9"
 
 [dependencies.atsam4-hal]
 version = "0.6.0"
@@ -42,5 +41,4 @@ default = []
 
 hall-effect = ["dep:kiibohd-hall-effect-keyscanning"]
 keyscanning = []
-twi-pdc = ["atsam4-hal/twi-pdc"]
 issi-spi = ["dep:is31fl3743b"]

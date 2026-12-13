@@ -23,10 +23,10 @@ mod tests {
                 .unwrap();
         }
         let mut actions = Vec::new();
-        loop {
-            let batch = state.finalize_triggers::<64>();
-            let mut more = false;
-            for &action in &batch {
+        state.finish_scan::<64, 1>(
+            &|_| kll_core::layout::TriggerEventIterator::new(Default::default()),
+            |action, state| {
+                actions.push(action);
                 if let CapabilityRun::LayerState {
                     layer,
                     layer_state,
@@ -37,16 +37,12 @@ mod tests {
                         state.set_layer_flag(layer, layer_state, event == CapabilityEvent::Initial);
                     if change != TriggerEvent::None {
                         state.process_trigger::<64>(change).unwrap();
-                        more = true;
+                        return true;
                     }
                 }
-            }
-            actions.extend(batch);
-            if !more {
-                break;
-            }
-        }
-        state.increment_time();
+                false
+            },
+        );
         actions
     }
 

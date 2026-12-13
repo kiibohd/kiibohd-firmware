@@ -7,7 +7,7 @@
 
 #![no_std]
 
-use kiibohd_atsam4s::hal::{define_pin_map, gpio::*};
+use atsam4_hal::{define_pin_map, gpio::*};
 use paste::paste;
 
 /// Kira lamp coordinates and factory effect renderer shared with the RMK build.
