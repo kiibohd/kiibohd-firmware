@@ -41,9 +41,10 @@ The legacy workspace locks `usbd-hid-descriptors` to 0.6.1 because
 `usbd-hid-macros` 0.6.0 uses an API removed from newer descriptor releases.
 When refreshing the lockfile, keep that version with
 `cargo update -p usbd-hid-descriptors --precise 0.6.1` until the legacy USB stack
-is upgraded. The legacy firmware uses the shared Kiibohd Core crates from
-crates.io. Kira RMK uses the same HID-IO framing crate without its
-legacy command stack or KLL. Its USB and Vial transport is still provided by RMK.
+is upgraded. RTIC builds share a pinned Kiibohd Core KLL compiler and use
+its library without the CLI dependencies. Kira RMK uses the same HID-IO framing
+crate without its legacy command stack or KLL. RMK provides its USB and Vial
+transport.
 
 **NOTE**: It is recommended to use Linux, macOS or WSL for development. Cygwin and native Windows builds are not supported currently.
 

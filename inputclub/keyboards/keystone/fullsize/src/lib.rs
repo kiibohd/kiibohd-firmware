@@ -12,7 +12,8 @@ use paste::paste;
 
 /// [AUTO GENERATED]
 pub mod kll {
-    //#![allow(clippy::all)]
+    use kiibohd_atsam4s::kll_core;
+
     include!(concat!(env!("OUT_DIR"), "/generated_kll.rs"));
 }
 

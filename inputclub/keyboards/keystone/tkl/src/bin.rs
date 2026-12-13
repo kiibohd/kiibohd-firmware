@@ -170,7 +170,7 @@ mod app {
         );
 
         // Setup kll-core
-        let loop_condition_lookup: &[u32] = &[0]; // TODO: Use KLL Compiler
+        let loop_condition_lookup = kll::LOOP_CONDITION_LOOKUP;
 
         // Load datastructures into kll-core
         let layer_lookup = LayerLookup::new(
