@@ -41,18 +41,18 @@ def set_binding(vial, value):
     require(binding(vial) == value, f"Vial did not set binding {value}")
 
 
-def qualify(device, journal, step):
+def qualify(device, journal, step, *, board_name="Kira", pid="0013", vial_id=VIAL_ID):
     def attr(name):
         return (device / name).read_text().strip()
 
-    require((attr("idVendor"), attr("idProduct"), attr("product")) == ("308f", "0013", "Kira"),
-            "select Kira running the RMK flash build")
+    require((attr("idVendor"), attr("idProduct"), attr("product")) == ("308f", pid, board_name),
+            f"select {board_name} running the RMK flash build")
     serial = attr("serial")
-    require(serial.startswith("vial:f64c2b3c:") and not serial.endswith("Kira-SRAM"),
-            "persistence requires a Kira flash build")
+    require(serial.startswith("vial:f64c2b3c:") and not serial.endswith("-SRAM"),
+            f"persistence requires a {board_name} flash build")
     enumeration = [attr("busnum"), attr("devnum")]
     with vial_node(device).open("r+b", buffering=0) as vial:
-        require(exchange(vial, b"\xfe\x00")[4:12] == VIAL_ID, "unexpected Vial identity")
+        require(exchange(vial, b"\xfe\x00")[4:12] == vial_id, "unexpected Vial identity")
         current = binding(vial)
         if step == "prepare":
             trial = "001d" if current == "0004" else "0004"

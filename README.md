@@ -11,6 +11,8 @@ Each keyboard has it's own directory.
 * [inputclub](inputclub) - Input Club device firmware.
 
 
+The RMK builds have their own build and hardware qualification guides for [Kira](inputclub/keyboards/kira-rmk) and [Gemini Dusk/Dawn](hexgears/gemini-rmk).
+
 ## Environment Setup
 
 To build you'll need the following tools installed:

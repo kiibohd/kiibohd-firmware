@@ -38,7 +38,7 @@ for file in matrix_map matrix_map_tests lighting_store lighting_store_tests fact
     ln -s "$board/src/$file.rs" "$tmp/src/$file.rs"
 done
 ln -s "$workspace/common/sam4s_mpu.rs" "$tmp/src/sam4s_mpu.rs"
-ln -s "$board/../kira-rmk/src/lighting.rs" "$tmp/src/lighting.rs"
+ln -s "$workspace/common/sam4-rmk/lighting.rs" "$tmp/src/lighting.rs"
 ln -s "$board/../kira-rmk/src/led_map.rs" "$tmp/src/led_map.rs"
 cat > "$tmp/src/lib.rs" <<'RS'
 #[cfg(test)]
@@ -49,6 +49,10 @@ mod lighting_store;
 mod factory_lighting;
 #[cfg(test)]
 mod lighting;
+#[cfg(test)]
+mod led_map;
+#[cfg(test)]
+const DEFAULT_MODE: lighting::Mode = lighting::Mode::Kira;
 #[cfg(test)]
 mod sam4s_mpu;
 RS

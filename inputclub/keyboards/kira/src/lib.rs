@@ -10,9 +10,13 @@
 use atsam4_hal::{define_pin_map, gpio::*};
 use paste::paste;
 
+#[path = "../../kira-rmk/src/led_map.rs"]
+mod led_map;
 /// Kira lamp coordinates and factory effect renderer shared with the RMK build.
-#[path = "../../kira-rmk/src/lighting.rs"]
+#[path = "../../../../common/sam4-rmk/lighting.rs"]
 pub mod lighting;
+
+const DEFAULT_MODE: lighting::Mode = lighting::Mode::Kira;
 
 /// [AUTO GENERATED]
 pub mod kll {

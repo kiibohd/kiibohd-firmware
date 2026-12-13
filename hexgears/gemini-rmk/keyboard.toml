@@ -1,0 +1,3 @@
+[event.action]
+# The lighting task subscribes to Vial's programmable lighting keycodes.
+subs = 1

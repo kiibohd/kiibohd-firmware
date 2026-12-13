@@ -133,7 +133,11 @@ pub const UNDERGLOW: [[usize; 3]; 26] = [
     [307, 291, 323],
 ];
 
-pub const LOCKS: [[usize; 3]; 3] = [[365, 349, 381], [366, 350, 382], [367, 351, 383]];
+pub const LOCKS: &[(u8, [usize; 3])] = &[
+    (0, [365, 349, 381]),
+    (1, [366, 350, 382]),
+    (2, [367, 351, 383]),
+];
 
 // Horizontal positions normalized from the factory LED map.
 pub const KEY_X: [u8; 99] = [
@@ -149,3 +153,17 @@ pub const UNDERGLOW_X: [u8; 26] = [
     8, 35, 63, 93, 121, 149, 180, 200, 220, 247, 8, 247, 8, 247, 8, 247, 17, 42, 63, 93, 115, 140,
     164, 189, 213, 238,
 ];
+
+use crate::lighting::Mode;
+
+pub const VIAL_IDS: &[u16] = &[0, 2, 6, 14, 26, 27, 28];
+pub const WAVES: &[Mode] = &[
+    Mode::Miami,
+    Mode::Rainbow,
+    Mode::Pastel,
+    Mode::Kira,
+    Mode::Orange,
+];
+pub const GLOBAL_CURRENT: u8 = 150;
+pub const GAMMA_DEFAULT: bool = false;
+pub const TEST_PIXELS: Option<&[[usize; 3]]> = None;
