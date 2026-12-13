@@ -1,0 +1,51 @@
+name: MK20 infinity-ergodox
+
+on:
+  pull_request:
+    paths:
+      - 'common/mk20/**'
+      - 'inputclub/keyboards/infinity-ergodox*/**'
+      - '.github/workflows/mk20-infinity-ergodox.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'common/mk20/**'
+      - 'inputclub/keyboards/infinity-ergodox*/**'
+      - '.github/workflows/mk20-infinity-ergodox.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - firmware: infinity-ergodox
+            profile: left
+            toolchain: nightly
+          - firmware: infinity-ergodox-rmk
+            profile: left
+            toolchain: stable
+          - firmware: infinity-ergodox
+            toolchain: nightly
+            profile: right
+            args: --features right
+          - firmware: infinity-ergodox-rmk
+            toolchain: stable
+            profile: right
+            args: --features right
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.toolchain }}
+          targets: thumbv7em-none-eabi
+      - run: >-
+          cargo +${{ matrix.toolchain }} build --locked --release
+          --target thumbv7em-none-eabi
+          --manifest-path inputclub/keyboards/${{ matrix.firmware }}/Cargo.toml
+          ${{ matrix.args }}
