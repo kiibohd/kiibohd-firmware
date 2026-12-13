@@ -17,6 +17,7 @@ pub struct Matrix<C, R> {
     pressed: [[bool; COLS]; ROWS],
     changed_at: [[u32; COLS]; ROWS],
     column: usize,
+    wake_requested: bool,
     tick: u32,
     pub press_ms: u8,
     pub release_ms: u8,
@@ -35,6 +36,7 @@ impl<C: OutputPin<Error = Infallible>, R: InputPin<Error = Infallible>> Matrix<C
             pressed: [[false; COLS]; ROWS],
             changed_at: [[0; COLS]; ROWS],
             column: 0,
+            wake_requested: false,
             tick: 0,
             press_ms: DEFAULT_DEBOUNCE_MS,
             release_ms: DEFAULT_DEBOUNCE_MS,
@@ -62,6 +64,7 @@ impl<C: OutputPin<Error = Infallible>, R: InputPin<Error = Infallible>> Matrix<C
                 .update((row, column), *pressed, sampled, now_ms, threshold)
             {
                 let state = Phro::from_state(*pressed, sampled);
+                self.wake_requested |= state == Phro::Press;
                 *pressed = sampled;
                 *timestamp = self.tick;
                 state
@@ -88,6 +91,11 @@ impl<C: OutputPin<Error = Infallible>, R: InputPin<Error = Infallible>> Matrix<C
 }
 
 impl<C, R> Matrix<C, R> {
+    /// Consume the wake request once, independently of pending USB reports.
+    pub fn take_wake_request(&mut self) -> bool {
+        core::mem::take(&mut self.wake_requested)
+    }
+
     pub fn event_at(&self, index: usize) -> Option<TriggerEvent> {
         let position = index
             .checked_sub(1)

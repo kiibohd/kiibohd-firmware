@@ -86,7 +86,7 @@ fn scans_every_factory_position_and_filters_bounce_across_timer_wrap() {
 
     matrix.press_ms = 4;
     matrix.release_ms = 9;
-    let mut sweep = |now, closed| {
+    let mut sweep = |now, closed, wake| {
         switches.set([[closed; COLS]; ROWS]);
         let mut events = Vec::new();
         for col in 0..COLS {
@@ -95,12 +95,14 @@ fn scans_every_factory_position_and_filters_bounce_across_timer_wrap() {
             assert_eq!(complete, col == COLS - 1);
             events.extend(samples.into_iter().flatten());
         }
+        assert_eq!(matrix.take_wake_request(), wake);
+        assert!(!matrix.take_wake_request());
         events
     };
-    assert!(sweep(u32::MAX - 5, true).is_empty());
-    assert!(sweep(u32::MAX - 4, false).is_empty());
-    assert!(sweep(u32::MAX - 2, true).is_empty());
-    assert!(sweep(0, true).is_empty());
+    assert!(sweep(u32::MAX - 5, true, false).is_empty());
+    assert!(sweep(u32::MAX - 4, false, false).is_empty());
+    assert!(sweep(u32::MAX - 2, true, false).is_empty());
+    assert!(sweep(0, true, false).is_empty());
     let check = |events: Vec<TriggerEvent>, expected| {
         let mut indices = Vec::new();
         for event in events {
@@ -113,11 +115,11 @@ fn scans_every_factory_position_and_filters_bounce_across_timer_wrap() {
         indices.sort_unstable();
         assert_eq!(indices, populated);
     };
-    check(sweep(1, true), Phro::Press);
-    check(sweep(2, false), Phro::Hold);
-    check(sweep(10, false), Phro::Hold);
-    check(sweep(11, false), Phro::Release);
-    assert!(sweep(12, false).is_empty());
+    check(sweep(1, true, true), Phro::Press);
+    check(sweep(2, false, false), Phro::Hold);
+    check(sweep(10, false, false), Phro::Hold);
+    check(sweep(11, false, false), Phro::Release);
+    assert!(sweep(12, false, false).is_empty());
     assert!(matches!(
         matrix.event_at(108),
         Some(TriggerEvent::Switch {

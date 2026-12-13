@@ -885,9 +885,11 @@ mod app {
         usb_hid,
         protocol_request,
         port_switch,
+        matrix,
     ])]
     async fn usb_process(mut cx: usb_process::Context) {
         let protocol = cx.shared.protocol_request.lock(Option::take);
+        let wake_requested = cx.shared.matrix.lock(Matrix::take_wake_request);
         if cx.shared.port_switch.lock(core::mem::take) {
             cx.local.usb_ports.request_switch(Systick::now().as_ticks());
         }
@@ -920,11 +922,12 @@ mod app {
                 };
                 usb_hid.set_kbd_protocol_mode(mode, config);
             }
-            kiibohd_atsam4s::usb_process_task(
+            kiibohd_atsam4s::usb_process_task_with_wake(
                 usb_dev,
                 usb_hid,
                 cx.local.usb_state,
                 cx.local.usb_state_producer,
+                Some(wake_requested),
             );
         });
     }

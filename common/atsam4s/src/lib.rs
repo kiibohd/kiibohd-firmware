@@ -49,18 +49,18 @@ use hal::{
     watchdog::Watchdog,
 };
 use heapless::{
-    String,
     spsc::{Consumer, Producer, Queue},
+    String,
 };
 use kiibohd_hid_io::*;
 use kiibohd_usb::HidCountryCode;
 use usb::{
-    UdpBus,
     usb_device::{
         self,
         bus::UsbBusAllocator,
         device::{StringDescriptors, UsbDeviceBuilder, UsbDeviceState, UsbVidPid},
     },
+    UdpBus,
 };
 
 // ----- Types -----
@@ -479,6 +479,17 @@ pub fn usb_process_task(
     state: &mut UsbDeviceState,
     usb_state_producer: &mut Producer<'static, UsbState, USB_STATE_QUEUE_SIZE>,
 ) {
+    usb_process_task_with_wake(usb_dev, usb_hid, state, usb_state_producer, None);
+}
+
+/// Process reports with an optional board-provided wake request for this scan.
+pub fn usb_process_task_with_wake(
+    usb_dev: &mut UsbDevice,
+    usb_hid: &mut HidInterface,
+    state: &mut UsbDeviceState,
+    usb_state_producer: &mut Producer<'static, UsbState, USB_STATE_QUEUE_SIZE>,
+    wake_requested: Option<bool>,
+) {
     let cur_state = usb_dev.state();
     let prev_state = *state;
 
@@ -496,7 +507,8 @@ pub fn usb_process_task(
 
     match cur_state {
         UsbDeviceState::Suspend => {
-            if usb_hid.update() && usb_dev.remote_wakeup_enabled() {
+            let report_updated = usb_hid.update();
+            if wake_requested.unwrap_or(report_updated) && usb_dev.remote_wakeup_enabled() {
                 usb_dev.bus().remote_wakeup();
             }
         }

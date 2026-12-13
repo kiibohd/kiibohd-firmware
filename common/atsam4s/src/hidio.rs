@@ -13,7 +13,7 @@ use heapless::{String, Vec};
 use kiibohd_hid_io::*;
 
 #[cfg(feature = "hall-effect")]
-use crate::hall_effect::{SILO_ATSAM4S_LC605_GAIN_2X, SILO_ATSAM4S_LC605_GAIN_4X, SensorMode};
+use crate::hall_effect::{SensorMode, SILO_ATSAM4S_LC605_GAIN_2X, SILO_ATSAM4S_LC605_GAIN_4X};
 
 #[derive(defmt::Format)]
 pub struct ManufacturingConfig {
