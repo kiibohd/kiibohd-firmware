@@ -1313,7 +1313,7 @@ dependencies = [
 [[package]]
 name = "kiibohd-hid-io"
 version = "0.1.7"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=ba772c5e0f2e4352a95205dc14e57af580eaf7ca#ba772c5e0f2e4352a95205dc14e57af580eaf7ca"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c#f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c"
 dependencies = [
  "defmt 0.3.101",
  "heapless 0.7.17",
@@ -1338,7 +1338,7 @@ dependencies = [
 [[package]]
 name = "kiibohd-usb"
 version = "0.2.0"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=ba772c5e0f2e4352a95205dc14e57af580eaf7ca#ba772c5e0f2e4352a95205dc14e57af580eaf7ca"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c#f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c"
 dependencies = [
  "defmt 1.2.0",
  "heapless 0.7.17",
@@ -1366,7 +1366,7 @@ dependencies = [
  "futures-util",
  "is31fl3733",
  "kiibohd-atsam4s",
- "kll-compiler 0.1.4 (git+https://github.com/kiibohd/kiibohd-core?rev=ba772c5e0f2e4352a95205dc14e57af580eaf7ca)",
+ "kll-compiler 0.1.4 (git+https://github.com/kiibohd/kiibohd-core?rev=f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c)",
  "kll-core",
  "paste",
  "rtic",
@@ -1395,14 +1395,14 @@ dependencies = [
 [[package]]
 name = "kll-compiler"
 version = "0.1.4"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=ba772c5e0f2e4352a95205dc14e57af580eaf7ca#ba772c5e0f2e4352a95205dc14e57af580eaf7ca"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c#f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c"
 dependencies = [
  "alphanumeric-sort",
  "clap",
  "derive-object-merge",
  "enum-utils",
  "kll-core",
- "layouts-rs 0.1.1 (git+https://github.com/kiibohd/kiibohd-core?rev=ba772c5e0f2e4352a95205dc14e57af580eaf7ca)",
+ "layouts-rs 0.1.1 (git+https://github.com/kiibohd/kiibohd-core?rev=f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c)",
  "log",
  "object-merge",
  "pest",
@@ -1413,7 +1413,7 @@ dependencies = [
 [[package]]
 name = "kll-core"
 version = "0.1.9"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=ba772c5e0f2e4352a95205dc14e57af580eaf7ca#ba772c5e0f2e4352a95205dc14e57af580eaf7ca"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c#f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c"
 dependencies = [
  "byteorder",
  "defmt 0.3.101",
@@ -1428,7 +1428,7 @@ dependencies = [
 [[package]]
 name = "kll-hid"
 version = "0.1.3"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=ba772c5e0f2e4352a95205dc14e57af580eaf7ca#ba772c5e0f2e4352a95205dc14e57af580eaf7ca"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c#f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c"
 dependencies = [
  "defmt 0.3.101",
  "num_enum 0.7.6",
@@ -1451,7 +1451,7 @@ dependencies = [
 [[package]]
 name = "layouts-rs"
 version = "0.1.1"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=ba772c5e0f2e4352a95205dc14e57af580eaf7ca#ba772c5e0f2e4352a95205dc14e57af580eaf7ca"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c#f2ed7c4d04c1c7c4e84a83446e9c301fd7a9074c"
 dependencies = [
  "derive-object-merge",
  "glob",
@@ -2765,8 +2765,7 @@ dependencies = [
 [[package]]
 name = "usbd-hid"
 version = "0.10.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9c64029483e469c727a1808fa1b786be849d1ecaae923c11258025571b05df7c"
+source = "git+https://github.com/twitchyliquid64/usbd-hid?rev=f0753348985ebea21971d8480e0140d89dd31162#f0753348985ebea21971d8480e0140d89dd31162"
 dependencies = [
  "defmt 1.2.0",
  "usb-device",
@@ -2776,8 +2775,7 @@ dependencies = [
 [[package]]
 name = "usbd-hid-descriptors"
 version = "0.10.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd466c5ed272b360a4866bac7d999bb68f061cad12abe6af381fc46e012a17c9"
+source = "git+https://github.com/twitchyliquid64/usbd-hid?rev=f0753348985ebea21971d8480e0140d89dd31162#f0753348985ebea21971d8480e0140d89dd31162"
 dependencies = [
  "bitfield 0.19.5",
 ]
@@ -2785,8 +2783,7 @@ dependencies = [
 [[package]]
 name = "usbd-hid-macros"
 version = "0.10.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53d261df1b7cc908e93e3f66aeb65bd2fc7fcfb3751196478e5266d251984eea"
+source = "git+https://github.com/twitchyliquid64/usbd-hid?rev=f0753348985ebea21971d8480e0140d89dd31162#f0753348985ebea21971d8480e0140d89dd31162"
 dependencies = [
  "byteorder",
  "log",
