@@ -1,4 +1,4 @@
-//! ARMv7-M CPU memory protection for Kira's 128 KiB SRAM.
+//! ARMv7-M CPU memory protection for the SAM4S8B's 128 KiB SRAM.
 
 use core::ops::Range;
 
@@ -83,7 +83,7 @@ pub fn configure(mpu: &mut cortex_m::peripheral::MPU) {
     const REGION_128_KIB: u32 = 16 << 1;
     const REGION_32_BYTES: u32 = 4 << 1;
     let count = (mpu._type.read() >> 8) & 0xff;
-    assert!(count >= 2, "Kira requires two MPU regions");
+    assert!(count >= 2, "the SRAM MPU policy requires two regions");
 
     cortex_m::interrupt::free(|_| {
         cortex_m::asm::dsb();

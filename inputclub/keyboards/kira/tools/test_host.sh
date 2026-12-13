@@ -37,7 +37,7 @@ mkdir "$tmp/src"
 for file in matrix_map matrix_map_tests lighting_store lighting_store_tests factory_lighting factory_lighting_tests; do
     ln -s "$board/src/$file.rs" "$tmp/src/$file.rs"
 done
-ln -s "$workspace/common/kira_mpu.rs" "$tmp/src/kira_mpu.rs"
+ln -s "$workspace/common/sam4s_mpu.rs" "$tmp/src/sam4s_mpu.rs"
 ln -s "$board/../kira-rmk/src/lighting.rs" "$tmp/src/lighting.rs"
 ln -s "$board/../kira-rmk/src/led_map.rs" "$tmp/src/led_map.rs"
 cat > "$tmp/src/lib.rs" <<'RS'
@@ -50,7 +50,7 @@ mod factory_lighting;
 #[cfg(test)]
 mod lighting;
 #[cfg(test)]
-mod kira_mpu;
+mod sam4s_mpu;
 RS
 if [[ $# == 1 ]]; then
     ln -s "$board/tools/factory_control_tests.rs" "$tmp/src/factory_control_tests.rs"
@@ -83,7 +83,7 @@ import sys
 from pathlib import Path
 
 files = {Path(f["filename"]).name: f["summary"]["lines"] for f in json.load(sys.stdin)["data"][0]["files"]}
-for module in ["matrix_map.rs", "lighting_store.rs", "factory_lighting.rs", "kira_mpu.rs"]:
+for module in ["matrix_map.rs", "lighting_store.rs", "factory_lighting.rs", "sam4s_mpu.rs"]:
     lines = files[module]
     print(f"{module} production line coverage: {lines["percent"]:.2f}%")
     if not lines["count"] or lines["percent"] < 80:

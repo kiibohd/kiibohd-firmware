@@ -8,7 +8,7 @@
 #![no_std]
 #![no_main]
 
-#[path = "../../../../common/kira_mpu.rs"]
+#[path = "../../../../common/sam4s_mpu.rs"]
 mod mpu;
 
 use crate::constants::*;

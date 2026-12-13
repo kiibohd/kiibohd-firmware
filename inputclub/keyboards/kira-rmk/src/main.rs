@@ -7,7 +7,7 @@ compile_error!("Use --no-default-features --features sram-qualification for the 
 mod keymap;
 mod sam4_usb;
 
-#[path = "../../../../common/kira_mpu.rs"]
+#[path = "../../../../common/sam4s_mpu.rs"]
 mod mpu;
 
 use atsam4_hal::{
