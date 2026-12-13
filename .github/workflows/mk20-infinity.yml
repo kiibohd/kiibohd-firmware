@@ -1,0 +1,55 @@
+name: MK20 Infinity 60%
+
+on:
+  pull_request:
+    paths:
+      - 'common/mk20/**'
+      - 'inputclub/keyboards/infinity/**'
+      - 'inputclub/keyboards/infinity-rmk/**'
+      - '.github/workflows/mk20-infinity.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'common/mk20/**'
+      - 'inputclub/keyboards/infinity/**'
+      - 'inputclub/keyboards/infinity-rmk/**'
+      - '.github/workflows/mk20-infinity.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [rtic, rmk]
+        profile: [default, led, rust-loader, 'led,rust-loader']
+        include:
+          - app: rtic
+            toolchain: nightly
+            firmware: infinity
+          - app: rmk
+            toolchain: stable
+            firmware: infinity-rmk
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.toolchain }}
+          targets: thumbv7em-none-eabi
+      - name: Build and check the application memory layout
+        env:
+          PROFILE: ${{ matrix.profile }}
+          TOOLCHAIN: ${{ matrix.toolchain }}
+          FIRMWARE: ${{ matrix.firmware }}
+        run: |
+          export KEYBOARD_TOML_PATH="$GITHUB_WORKSPACE/inputclub/keyboards/infinity-rmk/keyboard.toml"
+          features=()
+          if [[ "$PROFILE" != default ]]; then
+            features=(--features "$PROFILE")
+          fi
+          cargo +"$TOOLCHAIN" build --locked --release --target thumbv7em-none-eabi \
+            --manifest-path "inputclub/keyboards/$FIRMWARE/Cargo.toml" "${features[@]}"

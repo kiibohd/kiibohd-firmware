@@ -1,6 +1,9 @@
 use std::{env, fs, io::Write, path::PathBuf};
 
-use serde_json::{Value, json};
+use serde_json::json;
+
+#[path = "default_usages.rs"]
+mod default_usages;
 use xz2::write::XzEncoder;
 
 pub fn build(
@@ -23,26 +26,7 @@ pub fn build(
     println!("cargo:rustc-link-search={}", out.display());
     println!("cargo:rustc-link-arg=-Tlink.x");
 
-    let aliases: Value = serde_json::from_slice(&fs::read(layouts).unwrap()).unwrap();
-    let mut usages = vec![vec![0_u8; col_count]; row_count];
-    for line in fs::read_to_string(source).unwrap().lines() {
-        let Some((scan, result)) = line.split_once(" : U\"") else {
-            continue;
-        };
-        let index = usize::from_str_radix(scan.strip_prefix("S0x").unwrap(), 16).unwrap() - 1;
-        let alias = result.strip_suffix("\";").unwrap();
-        let code = aliases["from_hid_keyboard"][alias]
-            .as_str()
-            .unwrap_or_else(|| panic!("Unknown HID alias {alias}"));
-        assert_eq!(
-            usages[index / col_count][index % col_count],
-            0,
-            "Duplicate scan code"
-        );
-        usages[index / col_count][index % col_count] =
-            u8::from_str_radix(code.trim_start_matches("0x"), 16).unwrap();
-    }
-    assert!(usages.iter().flatten().any(|usage| *usage != 0));
+    let usages = default_usages::read(source, layouts, row_count, col_count);
     fs::write(out.join("usages.rs"), format!("{usages:?}")).unwrap();
 
     // The ranges follow the physical rows in the factory K-Type scan map.
