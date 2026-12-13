@@ -1,0 +1,15 @@
+MEMORY
+{
+  FLASH (rx) : ORIGIN = 0x00404000, LENGTH = 464K
+  SETTINGS (r) : ORIGIN = 0x00478000, LENGTH = 8K
+  RAM (xrw)  : ORIGIN = 0x20000000, LENGTH = 128K
+  CS0 (xrw)  : ORIGIN = 0x60000000, LENGTH = 16M
+  CS1 (xrw)  : ORIGIN = 0x61000000, LENGTH = 16M
+  CS2 (xrw)  : ORIGIN = 0x62000000, LENGTH = 16M
+  CS3 (xrw)  : ORIGIN = 0x63000000, LENGTH = 16M
+}
+
+_flash = ORIGIN(FLASH);
+
+__kira_lighting_settings = ORIGIN(SETTINGS);
+ASSERT(ORIGIN(FLASH) + LENGTH(FLASH) == ORIGIN(SETTINGS), "Kira settings must follow the application");

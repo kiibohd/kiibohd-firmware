@@ -18,11 +18,12 @@ pub mod issi_spi;
 
 #[cfg(feature = "keyscanning")]
 pub mod keyscanning;
-pub mod usb;
+pub use atsam4_hal::udp as usb;
 
 pub use atsam4_hal as hal;
 pub use heapless;
 pub use kiibohd_hid_io;
+pub use kiibohd_keyscanning::KeyScanning;
 pub use kiibohd_usb;
 pub use kll_core;
 
@@ -54,7 +55,7 @@ use usb::{
     usb_device::{
         self,
         bus::UsbBusAllocator,
-        device::{UsbDeviceBuilder, UsbDeviceState, UsbVidPid},
+        device::{StringDescriptors, UsbDeviceBuilder, UsbDeviceState, UsbVidPid},
     },
     UdpBus,
 };
@@ -203,6 +204,7 @@ pub fn initial_init(
     slow_clock: hal::clock::SlowClock,
     serial_number: &mut String<126>,
     revision: u16,
+    persist_revision: bool,
 ) -> (
     Watchdog,
     ClockController,
@@ -210,6 +212,7 @@ pub fn initial_init(
     TimerCounterChannels,
     RealTimeTimer,
     Ports,
+    hal::pac::EFC0,
 ) {
     defmt::info!(">>>> Initializing <<<<");
 
@@ -238,9 +241,8 @@ pub fn initial_init(
     defmt::trace!("Watchdog first feed");
 
     // Setup flash controller (needed for unique id)
-    let flash_config = &raw mut FLASH_CONFIG;
-    // This initialization owns the EFC peripheral and the linker-reserved flash region.
-    let mut efc = Efc::new(efc0, unsafe { &mut *flash_config });
+    // The signature and unique ID commands use no NOR storage region.
+    let mut efc = Efc::new(efc0, &mut []);
     // Retrieve unique id and format it for the USB descriptor
     let uid = efc.read_unique_id().unwrap();
     write!(
@@ -252,7 +254,9 @@ pub fn initial_init(
     defmt::info!("UID: {}", serial_number);
 
     // Check user signature
-    check_user_signature(&mut efc, revision);
+    if persist_revision {
+        check_user_signature(&mut efc, revision);
+    }
     defmt::info!("Firmware revision: {:x}", revision);
 
     // Setup main timer
@@ -269,7 +273,33 @@ pub fn initial_init(
     rtt.enable_alarm_interrupt();
     defmt::trace!("RTT Timer started");
 
-    (wdt, clocks, chip, tc0_chs, rtt, gpio_ports)
+    (wdt, clocks, chip, tc0_chs, rtt, gpio_ports, efc.free().0)
+}
+
+/// USB descriptor and HID-IO identification strings for one board.
+#[derive(Clone, Copy)]
+pub struct BoardIdentity {
+    pub vid: u16,
+    pub pid: u16,
+    pub manufacturer: &'static str,
+    pub product: &'static str,
+    pub hidio_name: &'static str,
+    pub hidio_vendor: &'static str,
+    pub hidio_firmware: &'static str,
+}
+
+impl Default for BoardIdentity {
+    fn default() -> Self {
+        Self {
+            vid: VID,
+            pid: PID,
+            manufacturer: USB_MANUFACTURER,
+            product: USB_PRODUCT,
+            hidio_name: HIDIO_DEVICE_NAME,
+            hidio_vendor: HIDIO_DEVICE_VENDOR,
+            hidio_firmware: HIDIO_FIRMWARE_NAME,
+        }
+    }
 }
 
 /// Initialize atsam4s UdpBus + kiibohd hid + hid-io
@@ -289,6 +319,8 @@ pub fn usb_init(
     udp_ddm: Pb10<SysFn>,
     udp_ddp: Pb11<SysFn>,
     usb_bus: &'static mut Option<UsbBusAllocator<UdpBus>>,
+    identity: BoardIdentity,
+    allow_dfu: bool,
 ) -> (
     UsbDevice,
     HidInterface,
@@ -300,18 +332,26 @@ pub fn usb_init(
 ) {
     // Setup HID-IO interface
     defmt::trace!("HID-IO Interface initialization");
-    let hidio_intf = HidioCommandInterface::new(
-        &[
-            HidIoCommandId::DirectSet,
-            HidIoCommandId::GetInfo,
-            HidIoCommandId::ManufacturingTest,
-            HidIoCommandId::PixelSetting,
-            HidIoCommandId::SupportedIds,
-            HidIoCommandId::TestPacket,
-        ],
-        HidioInterface::<MESSAGE_LEN>::new(chip, Some(serial_number.clone()), firmware_version),
-    )
+    let mut ids = heapless::Vec::<_, ID_LEN>::from_slice(&[
+        HidIoCommandId::DirectSet,
+        HidIoCommandId::GetInfo,
+        HidIoCommandId::ManufacturingTest,
+        HidIoCommandId::PixelSetting,
+        HidIoCommandId::SupportedIds,
+        HidIoCommandId::TestPacket,
+    ])
     .unwrap();
+    let mut interface = HidioInterface::<MESSAGE_LEN>::new(
+        chip,
+        Some(serial_number.clone()),
+        firmware_version,
+        identity,
+    );
+    if allow_dfu {
+        ids.push(HidIoCommandId::FlashMode).unwrap();
+        interface.enable_flash_requests();
+    }
+    let hidio_intf = HidioCommandInterface::new(&ids, interface).unwrap();
 
     // Setup USB
     defmt::trace!("UDP initialization");
@@ -321,7 +361,7 @@ pub fn usb_init(
     let (ctrl_producer, ctrl_consumer) = ctrl_queue.split();
     let mut udp_bus = hal::udp::UdpBus::new(udp, udp_clock, udp_ddm, udp_ddp);
     udp_bus.remote_wakeup_enabled(true); // Enable hardware support for remote wakeup
-    *usb_bus = Some(UsbBusAllocator::new(UdpBus(udp_bus)));
+    *usb_bus = Some(UsbBusAllocator::new(udp_bus));
     let usb_bus = usb_bus.as_ref().unwrap();
     let usb_hid = HidInterface::new(
         usb_bus,
@@ -331,13 +371,17 @@ pub fn usb_init(
         mouse_consumer,
         ctrl_consumer,
     );
-    let mut usb_dev = UsbDeviceBuilder::new(usb_bus, UsbVidPid(VID, PID))
-        .manufacturer(USB_MANUFACTURER)
+    let mut usb_dev = UsbDeviceBuilder::new(usb_bus, UsbVidPid(identity.vid, identity.pid))
+        .strings(&[StringDescriptors::default()
+            .manufacturer(identity.manufacturer)
+            .product(identity.product)
+            .serial_number(serial_number)])
+        .unwrap()
         .max_packet_size_0(64)
+        .unwrap()
         .max_power(500)
-        .product(USB_PRODUCT)
+        .unwrap()
         .supports_remote_wakeup(true)
-        .serial_number(serial_number)
         .device_release(firmware_commit_count)
         .build();
 
@@ -366,50 +410,32 @@ pub fn macro_process_task<const CSIZE: usize, const MSIZE: usize, MATRIX>(
     _mouse_producer: &mut Producer<'static, kiibohd_usb::MouseState, MOUSE_QUEUE_SIZE>,
     layer_state: &mut LayerState,
     matrix: &mut MATRIX,
+    mut run_board_action: impl FnMut(kll_core::CapabilityRun, &mut LayerState) -> bool,
 ) where
     MATRIX: kiibohd_keyscanning::KeyScanning<MAX_PER_KEY_EVENTS>,
 {
-    // Confirm off-state lookups
-    layer_state.process_off_state_lookups::<MAX_LAYER_LOOKUP_SIZE, MAX_PER_KEY_EVENTS>(&|index| {
-        matrix.generate_events(index)
-    });
-
-    // Finalize triggers to generate CapabilityRun events
-    for cap_run in layer_state.finalize_triggers::<MAX_LAYER_LOOKUP_SIZE>() {
-        match cap_run {
-            kll_core::CapabilityRun::NoOp { .. } => {}
-            kll_core::CapabilityRun::HidKeyboard { .. }
-            | kll_core::CapabilityRun::HidKeyboardState { .. } => {
-                debug_assert!(
-                    kiibohd_usb::enqueue_keyboard_event(cap_run, kbd_producer).is_ok(),
-                    "KBD_QUEUE_SIZE too small"
-                );
+    layer_state.finish_scan::<MAX_LAYER_LOOKUP_SIZE, MAX_PER_KEY_EVENTS>(
+        &|index| matrix.generate_events(index),
+        |capability, layer_state| {
+            match capability {
+                kll_core::CapabilityRun::NoOp { .. } => {}
+                kll_core::CapabilityRun::HidKeyboard { .. }
+                | kll_core::CapabilityRun::HidKeyboardState { .. } => {
+                    if kiibohd_usb::enqueue_keyboard_event(capability, kbd_producer).is_err() {
+                        defmt::warn!("KBD_QUEUE_SIZE too small");
+                    }
+                }
+                kll_core::CapabilityRun::HidConsumerControl { .. }
+                | kll_core::CapabilityRun::HidSystemControl { .. } => {
+                    if kiibohd_usb::enqueue_ctrl_event(capability, ctrl_producer).is_err() {
+                        defmt::warn!("CTRL_QUEUE_SIZE too small");
+                    }
+                }
+                action => return run_board_action(action, layer_state),
             }
-            kll_core::CapabilityRun::HidProtocol { .. } => {}
-            kll_core::CapabilityRun::HidConsumerControl { .. }
-            | kll_core::CapabilityRun::HidSystemControl { .. } => {
-                debug_assert!(
-                    kiibohd_usb::enqueue_ctrl_event(cap_run, ctrl_producer).is_ok(),
-                    "CTRL_QUEUE_SIZE too small"
-                );
-            }
-            /*
-            kll_core::CapabilityRun::McuFlashMode { .. } => {}
-            kll_core::CapabilityRun::HidioOpenUrl { .. }
-            | kll_core::CapabilityRun::HidioUnicodeString { .. }
-            | kll_core::CapabilityRun::HidioUnicodeState { .. } => {}
-            kll_core::CapabilityRun::LayerClear { .. }
-            | kll_core::CapabilityRun::LayerRotate { .. }
-            | kll_core::CapabilityRun::LayerState { .. } => {}
-            */
-            _ => {
-                panic!("{:?} is unsupported by this keyboard", cap_run);
-            }
-        }
-    }
-
-    // Next time iteration
-    layer_state.increment_time();
+            false
+        },
+    );
 }
 
 /// Sub-task of macro_process when handling HID LED events
@@ -417,8 +443,10 @@ pub fn macro_process_led_events_task(
     kbd_led_consumer: &mut Consumer<'static, kiibohd_usb::LedState, KBD_LED_QUEUE_SIZE>,
     hidio_intf: &mut HidioCommandInterface,
     layer_state: &mut LayerState,
+    mut on_led_state: impl FnMut(kiibohd_usb::LedState),
 ) {
     while let Some(state) = kbd_led_consumer.dequeue() {
+        on_led_state(state);
         // Convert to a TriggerEvent
         let event = state.trigger_event();
         let hidio_event = HidIoEvent::TriggerEvent(event);
@@ -458,22 +486,21 @@ pub fn usb_process_task(
         usb_state_producer.enqueue(UsbState::Suspend).ok();
     }
 
-    // Update USB events
-    if usb_hid.update() {
-        match cur_state {
-            UsbDeviceState::Suspend => {
-                // Issue USB Resume if enabled
-                if usb_dev.remote_wakeup_enabled() {
-                    usb_dev.bus().0.remote_wakeup();
-                }
+    match cur_state {
+        UsbDeviceState::Suspend => {
+            if usb_hid.update() && usb_dev.remote_wakeup_enabled() {
+                usb_dev.bus().remote_wakeup();
             }
-
-            UsbDeviceState::Configured => {
-                // Commit USB events
-                while usb_hid.push().is_err() {}
+        }
+        UsbDeviceState::Configured => {
+            // Keep the pending report intact while the host owns the endpoint.
+            // Leave the interrupt free to complete the transfer before retrying.
+            if usb_hid.push().is_ok() && usb_hid.update() {
+                let _ = usb_hid.push();
             }
-
-            _ => {}
+        }
+        _ => {
+            usb_hid.update();
         }
     }
 

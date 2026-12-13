@@ -51,10 +51,17 @@ pub struct HidioInterface<const H: usize> {
     mcu: Option<String<12>>,
     serial: Option<String<126>>,
     firmware_version: &'static str,
+    identity: super::BoardIdentity,
+    flash_request: Option<bool>,
 }
 
 impl<const H: usize> HidioInterface<H> {
-    pub fn new(chip: &ChipId, serial: Option<String<126>>, firmware_version: &'static str) -> Self {
+    pub fn new(
+        chip: &ChipId,
+        serial: Option<String<126>>,
+        firmware_version: &'static str,
+        identity: super::BoardIdentity,
+    ) -> Self {
         let mcu = if let Some(model) = chip.model() {
             let mut mcu: String<12> = String::new();
             if write!(mcu, "{:?}", model).is_ok() {
@@ -97,13 +104,23 @@ impl<const H: usize> HidioInterface<H> {
             mcu,
             serial,
             firmware_version,
+            identity,
+            flash_request: None,
         }
+    }
+    /// Enable HID-IO flash requests on boards that implement a bootloader handoff.
+    pub fn enable_flash_requests(&mut self) {
+        self.flash_request = Some(false);
+    }
+
+    pub fn take_flash_request(&mut self) -> bool {
+        self.flash_request.as_mut().is_some_and(core::mem::take)
     }
 }
 
 impl<const H: usize> KiibohdCommandInterface<H> for HidioInterface<H> {
     fn h0001_device_name(&self) -> Option<&str> {
-        Some(HIDIO_DEVICE_NAME)
+        Some(self.identity.hidio_name)
     }
 
     fn h0001_device_mcu(&self) -> Option<&str> {
@@ -123,15 +140,25 @@ impl<const H: usize> KiibohdCommandInterface<H> for HidioInterface<H> {
     }
 
     fn h0001_device_vendor(&self) -> Option<&str> {
-        Some(HIDIO_DEVICE_VENDOR)
+        Some(self.identity.hidio_vendor)
     }
 
     fn h0001_firmware_name(&self) -> Option<&str> {
-        Some(HIDIO_FIRMWARE_NAME)
+        Some(self.identity.hidio_firmware)
     }
 
     fn h0001_firmware_version(&self) -> Option<&str> {
         Some(self.firmware_version)
+    }
+
+    fn h0016_flashmode_cmd(&mut self, _: h0016::Cmd) -> Result<h0016::Ack, h0016::Nak> {
+        let Some(requested) = &mut self.flash_request else {
+            return Err(h0016::Nak {
+                error: h0016::Error::NotSupported,
+            });
+        };
+        *requested = true;
+        Ok(h0016::Ack { scancode: 0 })
     }
 
     fn h0021_pixelsetting_cmd(&mut self, data: h0021::Cmd) -> Result<h0021::Ack, h0021::Nak> {
@@ -150,10 +177,7 @@ impl<const H: usize> KiibohdCommandInterface<H> for HidioInterface<H> {
             },
             h0021::Command::Clear => match unsafe { data.argument.clear } {
                 h0021::args::Clear::Clear => {
-                    self.led_buffer.clear();
-                    self.led_buffer
-                        .resize_default(ISSI_DRIVER_CHIPS * ISSI_DRIVER_CHANNELS)
-                        .unwrap();
+                    self.led_buffer.fill(0);
                 }
             },
             h0021::Command::Frame => match unsafe { data.argument.frame } {
@@ -179,14 +203,12 @@ impl<const H: usize> KiibohdCommandInterface<H> for HidioInterface<H> {
             return Err(h0026::Nak {});
         }
 
-        // Make sure the buffer is large enough
-        if self.led_buffer.len() < data.data.len() {
-            defmt::warn!("h0026_directset_cmd: buffer too small");
+        let start = usize::from(data.start_address);
+        let Some(channels) = self.led_buffer.get_mut(start..start + data.data.len()) else {
+            defmt::warn!("h0026_directset_cmd: channel range is out of bounds");
             return Err(h0026::Nak {});
-        }
-
-        // Copy the data into the buffer from the starting address
-        self.led_buffer[data.start_address as usize..data.data.len()].copy_from_slice(&data.data);
+        };
+        channels.copy_from_slice(&data.data);
 
         Ok(h0026::Ack {})
     }
