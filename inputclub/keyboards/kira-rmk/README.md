@@ -32,6 +32,10 @@ host-testable Kira library and builds both target images.
 The [design and compatibility guide](DESIGN.md) describes the flash layout,
 USB interfaces, and differences from the factory firmware.
 
+Kira RMK uses the same Cortex-M4 MPU setup as Kira RTIC, including a main-stack
+guard and execute-never SRAM subregions. The SRAM qualification build keeps
+its executable sections available. See [Kira CPU memory protection](../kira/README.md#cpu-memory-protection).
+
 ## Configuration
 
 Use Vial to edit the four-layer keymap. Its unlock chord is **Escape + Space**.

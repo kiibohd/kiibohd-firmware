@@ -235,7 +235,7 @@ impl Lighting {
             12 => self.paused = true,
             13 => self.speed = self.speed.saturating_add(16),
             14 => self.speed = self.speed.saturating_sub(16),
-            15 => self.gamma = !self.gamma,
+            15 => self.set_gamma(!self.gamma),
             16..=17 => {
                 let zone = usize::from(action - 16);
                 let color = FACTORY_COLORS[self.palettes[zone]];
@@ -261,6 +261,10 @@ impl Lighting {
             }
             _ => {}
         }
+    }
+
+    pub fn set_gamma(&mut self, enabled: bool) {
+        self.gamma = enabled;
     }
 
     pub fn frames(self, phase: u32) -> [[u8; CHANNELS]; 2] {

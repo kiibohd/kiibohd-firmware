@@ -11,14 +11,6 @@ use const_env::env_item;
 #[cfg(feature = "hall-effect")]
 use crate::hall_effect::{AdcClock, SensorMode, SILO_ATSAM4S_LC605_GAIN_4X};
 
-// ----- Flash Config -----
-
-pub const FLASH_CONFIG_SIZE: usize = 524288 / core::mem::size_of::<u32>();
-extern "C" {
-    #[link_name = "_flash"]
-    pub static mut FLASH_CONFIG: [u32; FLASH_CONFIG_SIZE];
-}
-
 // ----- Constants -----
 
 // General clock frequencies

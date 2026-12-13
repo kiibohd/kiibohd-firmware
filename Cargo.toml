@@ -10,6 +10,9 @@ members = [
 ]
 
 [patch.crates-io]
+kiibohd-hid-io = { git = "https://github.com/kiibohd/kiibohd-core", rev = "8cd66ba766b1773384960bc586df63c9149db04a" }
+kiibohd-usb = { git = "https://github.com/kiibohd/kiibohd-core", rev = "8cd66ba766b1773384960bc586df63c9149db04a" }
+kll-core = { git = "https://github.com/kiibohd/kiibohd-core", rev = "8cd66ba766b1773384960bc586df63c9149db04a" }
 #atsam4-hal = { path = "../atsam4-hal" }
 #atsam4s8b-pac = { path = "../atsam-pac/pac/atsam4s8b" }
 #hid-io-protocol = { path = "../hid-io-protocol" }

@@ -7,8 +7,12 @@
 
 #![no_std]
 
-use kiibohd_atsam4s::hal::{define_pin_map, gpio::*};
+use atsam4_hal::{define_pin_map, gpio::*};
 use paste::paste;
+
+/// Kira lamp coordinates and factory effect renderer shared with the RMK build.
+#[path = "../../kira-rmk/src/lighting.rs"]
+pub mod lighting;
 
 /// [AUTO GENERATED]
 pub mod kll {
@@ -53,11 +57,12 @@ define_pin_map! {
 
     // ISSI
     pin issi_sdb = a15<Output<PushPull>, into_push_pull_output>,
+    pin issi_reset = a17<Output<PushPull>, into_push_pull_output>,
     pin issi_intb = a16<Input<PullDown>, into_pull_down_input>,
-    pin issi0_sda = a3<PfA, into_peripheral_function_a>,
-    pin issi0_scl = a4<PfA, into_peripheral_function_a>,
-    pin issi1_sda = b4<PfA, into_peripheral_function_a>,
-    pin issi1_scl = b5<PfA, into_peripheral_function_a>,
+    pin issi0_sda = a3<Output<OpenDrain>, into_open_drain_output>,
+    pin issi0_scl = a4<Output<OpenDrain>, into_open_drain_output>,
+    pin issi1_sda = b4<Output<OpenDrain>, into_open_drain_output>,
+    pin issi1_scl = b5<Output<OpenDrain>, into_open_drain_output>,
 
     // Serial Console (UART1)
     pin uart0_rx = a9<PfA, into_peripheral_function_a>,
@@ -67,3 +72,9 @@ define_pin_map! {
     pin udp_ddm = b10<SysFn, into_system_function>,
     pin udp_ddp = b11<SysFn, into_system_function>,
 }
+
+pub mod factory_lighting;
+pub mod lighting_store;
+mod matrix_map;
+
+pub use matrix_map::{SWITCH_REMAP, matrix_position};

@@ -15,16 +15,29 @@ use std::process::Command;
 use kll_compiler::{Filestore, KllGroups, Layouts};
 
 fn main() {
+    build(|filestore, basemap, defaults, out, mut layouts| {
+        let groups = KllGroups::new(filestore, &[], &[basemap], &defaults, &[]);
+        kll_compiler::emitters::kllcore::verify(&groups).unwrap();
+        kll_compiler::emitters::kllcore::write(&out, &groups, &mut layouts);
+    });
+}
+
+pub fn build(generate: impl FnOnce(&Filestore, PathBuf, Vec<PathBuf>, PathBuf, Layouts)) {
     println!("cargo:rerun-if-changed=build.rs");
 
     // Read variables from project.env
     println!("cargo:rerun-if-changed=project.env");
     dotenvy::from_filename("project.env").ok();
 
+    println!("cargo:rerun-if-env-changed=LINKER_SCRIPT");
+
     // Setup memory map for linker
-    let linker_file = &PathBuf::from(env::var_os("TOP_LEVEL").unwrap())
-        .join(env::var_os("LINKER_SCRIPT").unwrap());
-    let memory_x = std::fs::read_to_string(linker_file)
+    let linker_file = if env::var_os("CARGO_FEATURE_SRAM_QUALIFICATION").is_some() {
+        PathBuf::from("memory-sram.x")
+    } else {
+        PathBuf::from(env::var_os("TOP_LEVEL").unwrap()).join(env::var_os("LINKER_SCRIPT").unwrap())
+    };
+    let memory_x = std::fs::read_to_string(&linker_file)
         .unwrap_or_else(|_| panic!("Unable to read file: {:?}", linker_file));
     let out = &PathBuf::from(env::var_os("OUT_DIR").unwrap());
     File::create(out.join("memory.x"))
@@ -111,17 +124,14 @@ fn main() {
 
     // Retrieve layouts
     let layouts_path = PathBuf::from(env::var_os("TOP_LEVEL").unwrap()).join("common/layouts");
-    let mut layouts = Layouts::from_dir(layouts_path);
-
-    // TODO Handle layers
-    //      Figure out how to merge files
-    //      Figure out how to pass multiple layers
-    let groups = KllGroups::new(&filestore, &[], &[basemap_file], &defaultmap_files, &[]);
-
-    // Verify and generate rust
-    kll_compiler::emitters::kllcore::verify(&groups).unwrap();
-    let outfile = out.join("generated_kll.rs");
-    kll_compiler::emitters::kllcore::write(&outfile, &groups, &mut layouts);
+    let layouts = Layouts::from_dir(layouts_path);
+    generate(
+        &filestore,
+        basemap_file,
+        defaultmap_files,
+        out.join("generated_kll.rs"),
+        layouts,
+    );
 }
 
 fn git(args: &[&str]) -> Option<String> {

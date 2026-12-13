@@ -8,6 +8,9 @@ mod keymap;
 #[path = "../../../../common/sam4-rmk/sam4_usb.rs"]
 mod sam4_usb;
 
+#[path = "../../../../common/sam4s_mpu.rs"]
+mod mpu;
+
 use atsam4_hal::{
     clock::{ClockController, MainClock, SlowClock, get_master_clock_frequency},
     define_pin_map,
@@ -158,6 +161,7 @@ async fn main(_spawner: Spawner) {
     core.SYST.disable_interrupt();
     core.SYST.disable_counter();
     SCB::clear_pendst();
+    mpu::configure(&mut core.MPU);
 
     let mut watchdog = Watchdog::new(p.WDT);
     watchdog.feed();

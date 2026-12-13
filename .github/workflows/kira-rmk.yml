@@ -9,6 +9,7 @@ on:
       - 'common/sam4-rmk/**'
       - 'tools/qualify_usb.py'
       - 'tools/test_qualify_usb.py'
+      - 'common/sam4s_mpu.rs'
       - '.github/workflows/kira-rmk.yml'
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - 'common/sam4-rmk/**'
       - 'tools/qualify_usb.py'
       - 'tools/test_qualify_usb.py'
+      - 'common/sam4s_mpu.rs'
       - '.github/workflows/kira-rmk.yml'
 
 permissions:

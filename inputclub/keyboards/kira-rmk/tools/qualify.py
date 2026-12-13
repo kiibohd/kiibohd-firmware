@@ -113,7 +113,8 @@ def interfaces(device):
 def hidio(hid, command, data=b""):
     cid = command.to_bytes(2, "little")
     response = hid.exchange(bytes((0, len(data) + 2)) + cid + data, 64)
-    require(response[0] == 0x20 and response[2:4] == cid and 2 <= response[1] <= 62,
+    require(len(response) >= 4 and response[0] == 0x20 and response[2:4] == cid
+            and 2 <= response[1] <= 62 and response[1] + 2 <= len(response),
             f"unexpected HID-IO reply for {command:#06x}: {response.hex()}")
     return response[4:response[1] + 2]
 
@@ -212,12 +213,13 @@ def interrupt(usb, endpoint, payload, timeout=2000):
 class RawHid:
     usb: object
     interface: Interface
+    allow_short_reply: bool = False
 
     def exchange(self, request, size):
         packet = request.ljust(size, b"\x00")
         require(interrupt(self.usb, self.interface.out_endpoint, packet) == packet, "short HID OUT transfer")
         response = interrupt(self.usb, self.interface.in_endpoint, bytes(size))
-        require(len(response) == size, "short HID IN transfer")
+        require(self.allow_short_reply or len(response) == size, "short HID IN transfer")
         return response
 
 
