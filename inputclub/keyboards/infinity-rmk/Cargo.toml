@@ -1,0 +1,44 @@
+[package]
+name = "infinity-rmk"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[workspace]
+
+[features]
+rust-loader = []
+led = []
+
+
+[dependencies]
+cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
+cortex-m-rt = { version = "0.7", features = ["set-vtor"] }
+embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread"] }
+embassy-time = "0.5"
+embassy-usb = "0.6"
+embedded-hal = "1"
+embassy-usb-driver-02 = { package = "embassy-usb-driver", version = "0.2.2" }
+kiibohd-hid-io = { version = "0.1.7", default-features = false }
+mk20dx-hal = { git = "https://github.com/kiibohd/mk20dx-hal", rev = "8e1e2d7abc0dfdacb4c0811b0668c9a2e5fa43ad", default-features = false, features = ["mk20d5", "rt", "critical-section", "async", "embassy-time", "embassy-usb"] }
+rmk = { git = "https://github.com/kiibohd/rmk.git", rev = "2692480add78b471b45042b5284cf2852ef677d4", default-features = false, features = ["vial", "usb_nkro", "host_lock"] }
+static_cell = "2"
+
+[build-dependencies]
+serde_json = "1"
+xz2 = "0.1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "z"
+[patch.crates-io]
+embassy-futures              = { git = "https://github.com/embassy-rs/embassy", rev = "153b9b2cb44f7bdc4ea3b3af85eb31b8950624f3" }
+embassy-sync                 = { git = "https://github.com/embassy-rs/embassy", rev = "153b9b2cb44f7bdc4ea3b3af85eb31b8950624f3" }
+embassy-time                 = { git = "https://github.com/embassy-rs/embassy", rev = "153b9b2cb44f7bdc4ea3b3af85eb31b8950624f3" }
+embassy-time-driver          = { git = "https://github.com/embassy-rs/embassy", rev = "153b9b2cb44f7bdc4ea3b3af85eb31b8950624f3" }
+embassy-time-queue-utils     = { git = "https://github.com/embassy-rs/embassy", rev = "153b9b2cb44f7bdc4ea3b3af85eb31b8950624f3" }
+embassy-usb                  = { git = "https://github.com/embassy-rs/embassy", rev = "153b9b2cb44f7bdc4ea3b3af85eb31b8950624f3" }
+embassy-usb-driver           = { git = "https://github.com/embassy-rs/embassy", rev = "153b9b2cb44f7bdc4ea3b3af85eb31b8950624f3" }
+embassy-executor-timer-queue = { git = "https://github.com/embassy-rs/embassy", rev = "153b9b2cb44f7bdc4ea3b3af85eb31b8950624f3" }

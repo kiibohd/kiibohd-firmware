@@ -23,9 +23,13 @@ use rmk::{
     },
     usb::UsbTransport,
 };
-use static_cell::StaticCell;
+use static_cell::{ConstStaticCell, StaticCell};
 
-const LAYERS: usize = 4;
+const LAYERS: usize = if mk20dx_hal::flash::SECTOR_SIZE == 1024 {
+    2
+} else {
+    4
+};
 const USAGES: [[u8; COLS]; ROWS] = include!(concat!(env!("OUT_DIR"), "/usages.rs"));
 
 #[panic_handler]
@@ -83,22 +87,13 @@ async fn main(_spawner: Spawner) {
         ),
         ..Default::default()
     };
-    static KEYMAP: StaticCell<KeymapData<ROWS, COLS, LAYERS>> = StaticCell::new();
+    static KEYMAP: ConstStaticCell<KeymapData<ROWS, COLS, LAYERS>> =
+        ConstStaticCell::new(KeymapData::new(factory_keymap()));
     static BEHAVIOR: StaticCell<BehaviorConfig> = StaticCell::new();
-    let mut actions = [[[KeyAction::Transparent; COLS]; ROWS]; LAYERS];
-    actions[0] = USAGES.map(|row| {
-        row.map(|usage| {
-            if usage == 0 {
-                KeyAction::No
-            } else {
-                KeyAction::Single(Action::Key(KeyCode::Hid(HidKeyCode::from(usage))))
-            }
-        })
-    });
     let positional = PositionalConfig::default();
     let keymap = rmk::initialize_keymap(
-        KEYMAP.init(KeymapData::new(actions)),
-        BEHAVIOR.init(BehaviorConfig::default()),
+        KEYMAP.take(),
+        BEHAVIOR.init_with(BehaviorConfig::default),
         &positional,
     )
     .await;
@@ -108,8 +103,47 @@ async fn main(_spawner: Spawner) {
     let host = HostService::new(&keymap, &config);
 
     // USB0 exclusively services the Embassy driver and owns this device.
-    let driver = unsafe { embassy::Driver::new(dp.usb0, &dp.sim, &clocks) };
-    let mut builder = UsbTransport::builder(mk20_usb::Driver(driver), config.device_config);
+    use mk20dx_hal::usb::{UsbBuffer, UsbBus};
+    static USB_PACKETS: static_cell::ConstStaticCell<[UsbBuffer; 24 - UsbBus::TAIL_BUFFERS]> =
+        static_cell::ConstStaticCell::new([const { UsbBuffer::new() }; 24 - UsbBus::TAIL_BUFFERS]);
+    let driver =
+        unsafe { embassy::Driver::with_buffers(dp.usb0, &dp.sim, &clocks, USB_PACKETS.take()) };
+    let (usb, hid) = build_usb(mk20_usb::Driver(driver), config.device_config);
+    let mut usb = usb.with_host_service(&host);
+    join(
+        async { run_all!(matrix, keyboard, usb).await },
+        run_hid_io(hid),
+    )
+    .await;
+}
+
+const fn factory_keymap() -> [[[KeyAction; COLS]; ROWS]; LAYERS] {
+    let mut actions = [[[KeyAction::Transparent; COLS]; ROWS]; LAYERS];
+    let mut row = 0;
+    while row < ROWS {
+        let mut col = 0;
+        while col < COLS {
+            actions[0][row][col] = match HidKeyCode::from_repr(USAGES[row][col]) {
+                _ if USAGES[row][col] == 0 => KeyAction::No,
+                None => KeyAction::No,
+                Some(usage) => KeyAction::Single(Action::Key(KeyCode::Hid(usage))),
+            };
+            col += 1;
+        }
+        row += 1;
+    }
+    actions
+}
+
+#[inline(never)]
+fn build_usb(
+    driver: mk20_usb::Driver,
+    config: DeviceConfig<'static>,
+) -> (
+    UsbTransport<'static, mk20_usb::Driver>,
+    HidReaderWriter<'static, mk20_usb::Driver, REPORT_SIZE, REPORT_SIZE>,
+) {
+    let mut builder = UsbTransport::builder(driver, config);
     static HID_IO: StaticCell<HidState> = StaticCell::new();
     let hid = HidReaderWriter::<_, REPORT_SIZE, REPORT_SIZE>::new(
         builder.usb_builder(),
@@ -124,12 +158,7 @@ async fn main(_spawner: Spawner) {
             interface_name: Some("HID-IO"),
         },
     );
-    let mut usb = builder.build().with_host_service(&host);
-    join(
-        async { run_all!(matrix, keyboard, usb).await },
-        run_hid_io(hid),
-    )
-    .await;
+    (builder.build(), hid)
 }
 
 struct Strobe {
