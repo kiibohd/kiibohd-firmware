@@ -1,6 +1,6 @@
 # Input Club Keystone TKL Firmware
 
-See the top-level README.md for general build instructions.
+See the [Keystone firmware guide](../README.md) for Hall sensing, KLL depth actions and the USB qualification procedure.
 
 
 ## License
