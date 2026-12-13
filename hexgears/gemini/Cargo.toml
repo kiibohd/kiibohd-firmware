@@ -2,7 +2,7 @@
 name = "gemini"
 version = "0.1.1"
 authors = ["Jacob Alexander <haata@kiibohd.com>", "Zion Koyl <hiszd1@gmail.com>"]
-edition = "2021"
+edition = "2024"
 description = "Hexgears Gemini Dusk/Dawn Keyboard"
 keywords = ["arm", "cortex-m", "atsam4", "atsam4s", "atsam4s8b", "hal"]
 categories = ["embedded", "hardware-support", "no-std"]
@@ -16,15 +16,27 @@ path = "src/lib.rs"
 name = "gemini"
 path = "src/bin.rs"
 
+[features]
+sram-qualification = []
+
 [dependencies]
+atsam4-hal = { version = "0.6.0", default-features = false, features = ["atsam4s8b", "usb", "twi-pdc"] }
 const_env = "0.1"
+cortex-m = "0.7"
+cortex-m-rt = { version = "0.7", features = ["set-vtor"] }
 defmt = "1"
+embedded-hal = "1"
+embedded-hal-async = "1"
+embedded-storage = "0.3"
+futures-util = { version = "0.3", default-features = false }
+is31fl3733 = { git = "https://github.com/kiibohd/kiibohd-core", rev = "9e5639a" }
 fugit = "0.3"
 kiibohd-atsam4s = { path = "../../common/atsam4s", features = ["keyscanning"] }
+kll-core = "0.1.9"
 paste = "1.0"
 rtic = { version = "2.0.0", features = ["thumbv7-backend"] }
 rtic-monotonics = { version = "3.1", features = ["cortex-m-systick"] }
 
 [build-dependencies]
 dotenvy = "0.15"
-kll-compiler = "0.1.4"
+kll-compiler = { git = "https://github.com/kiibohd/kiibohd-core", rev = "9f54004ee321875e6e4984084e27619c4bcba41e" }

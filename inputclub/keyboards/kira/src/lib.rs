@@ -78,6 +78,13 @@ define_pin_map! {
 }
 
 pub mod factory_lighting;
+#[path = "../../../../common/sam4-rtic/lighting_controls.rs"]
+mod lighting_controls;
+pub const LIGHTING_SETTINGS_LENGTH: usize = 15;
+const LIGHTING_RECORD_LENGTH: usize = 32;
+const LIGHTING_SETTINGS_MAGIC: [u8; 4] = *b"KIR1";
+
+#[path = "../../../../common/sam4-rtic/lighting_store.rs"]
 pub mod lighting_store;
 mod matrix_map;
 

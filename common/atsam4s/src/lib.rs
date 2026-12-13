@@ -8,6 +8,9 @@
 #![no_std]
 
 pub mod constants;
+#[path = "../../sam4-rtic/terminal.rs"]
+pub mod terminal;
+
 mod hidio;
 
 #[cfg(feature = "hall-effect")]
@@ -286,6 +289,7 @@ pub struct BoardIdentity {
     pub hidio_name: &'static str,
     pub hidio_vendor: &'static str,
     pub hidio_firmware: &'static str,
+    pub terminal_controls: bool,
 }
 
 impl Default for BoardIdentity {
@@ -298,6 +302,7 @@ impl Default for BoardIdentity {
             hidio_name: HIDIO_DEVICE_NAME,
             hidio_vendor: HIDIO_DEVICE_VENDOR,
             hidio_firmware: HIDIO_FIRMWARE_NAME,
+            terminal_controls: false,
         }
     }
 }
@@ -347,6 +352,9 @@ pub fn usb_init(
         firmware_version,
         identity,
     );
+    if identity.terminal_controls {
+        ids.push(HidIoCommandId::TerminalCmd).unwrap();
+    }
     if allow_dfu {
         ids.push(HidIoCommandId::FlashMode).unwrap();
         interface.enable_flash_requests();
@@ -471,6 +479,17 @@ pub fn usb_process_task(
     state: &mut UsbDeviceState,
     usb_state_producer: &mut Producer<'static, UsbState, USB_STATE_QUEUE_SIZE>,
 ) {
+    usb_process_task_with_wake(usb_dev, usb_hid, state, usb_state_producer, None);
+}
+
+/// Process reports with an optional board-provided wake request for this scan.
+pub fn usb_process_task_with_wake(
+    usb_dev: &mut UsbDevice,
+    usb_hid: &mut HidInterface,
+    state: &mut UsbDeviceState,
+    usb_state_producer: &mut Producer<'static, UsbState, USB_STATE_QUEUE_SIZE>,
+    wake_requested: Option<bool>,
+) {
     let cur_state = usb_dev.state();
     let prev_state = *state;
 
@@ -488,7 +507,8 @@ pub fn usb_process_task(
 
     match cur_state {
         UsbDeviceState::Suspend => {
-            if usb_hid.update() && usb_dev.remote_wakeup_enabled() {
+            let report_updated = usb_hid.update();
+            if wake_requested.unwrap_or(report_updated) && usb_dev.remote_wakeup_enabled() {
                 usb_dev.bus().remote_wakeup();
             }
         }

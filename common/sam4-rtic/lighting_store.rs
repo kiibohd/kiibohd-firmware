@@ -1,11 +1,10 @@
-//! Power-loss-tolerant storage for Kira's lighting settings.
+//! Power-loss-tolerant storage for keyboard lighting settings.
 
 use embedded_storage::nor_flash::NorFlash;
 
-pub const SETTINGS_LENGTH: usize = 15;
-const RECORD_LENGTH: usize = 32;
+pub use crate::LIGHTING_SETTINGS_LENGTH as SETTINGS_LENGTH;
+use crate::{LIGHTING_RECORD_LENGTH as RECORD_LENGTH, LIGHTING_SETTINGS_MAGIC as MAGIC};
 const BODY_LENGTH: usize = RECORD_LENGTH - 4;
-const MAGIC: [u8; 4] = *b"KIR1";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Record {
@@ -59,6 +58,7 @@ pub struct LightingStore<F>(F);
 
 impl<F: NorFlash> LightingStore<F> {
     pub fn new(flash: F) -> Self {
+        const { assert!(8 + SETTINGS_LENGTH <= BODY_LENGTH) };
         assert!(flash.capacity() >= 2 * F::ERASE_SIZE);
         assert!(RECORD_LENGTH.is_multiple_of(F::WRITE_SIZE));
         assert!(RECORD_LENGTH.is_multiple_of(F::READ_SIZE));

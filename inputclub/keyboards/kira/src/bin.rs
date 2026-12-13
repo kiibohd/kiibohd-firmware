@@ -54,6 +54,7 @@ static KIRA_LED_FRAMES: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 systick_monotonic!(Systick, 1_000);
 
 mod constants;
+#[path = "../../../../common/sam4-rtic/led.rs"]
 mod led;
 
 // ----- RTIC -----

@@ -39,6 +39,18 @@ jobs:
           generated=$(find target/thumbv7em-none-eabi -path '*/build/kira96*/out/generated_kll.rs' -print -quit)
           test -n "$generated"
           inputclub/keyboards/kira/tools/test_host.sh "$generated"
+      - name: Gemini RTIC host tests and coverage
+        run: |
+          generated=$(find target/thumbv7em-none-eabi -path '*/build/gemini*/out/generated_kll.rs' -print -quit)
+          test -n "$generated"
+          hexgears/gemini/tools/test_host.sh "$generated"
+      - name: Build Gemini RTIC SRAM qualification image
+        env:
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: z
+          CARGO_TARGET_THUMBV7EM_NONE_EABI_RUSTFLAGS: >-
+            -C link-arg=-Tlink.x -C link-arg=-Tdefmt.x -C link-arg=--nmagic
+            -Zlocation-detail=none -Zfmt-debug=none
+        run: cargo build --locked --release --target thumbv7em-none-eabi -p gemini --features sram-qualification
 
   build:
     outputs:

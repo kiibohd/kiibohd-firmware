@@ -15,4 +15,5 @@ const BOARD_NAME: &str = "Gemini Dusk/Dawn";
 const DEFAULT_MODE: lighting::Mode = lighting::Mode::Rainbow;
 
 pub mod layout;
+#[path = "../../../common/sam4-rmk/usb_ports.rs"]
 pub mod usb_ports;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smoke-test USB enumeration, HID-IO, and optional DFU on a Kira RTIC build."""
+"""Smoke-test USB enumeration, HID-IO, and optional DFU on Kira and Gemini RTIC builds."""
 
 import argparse
 from pathlib import Path
@@ -13,6 +13,11 @@ from qualify import (
     hidio, interrupt, require, set_protocol, wait_for,
 )
 
+
+BOARDS = {
+    "kira": ("Kira", "0013", "0012"),
+    "gemini": ("Gemini Dusk/Dawn", "0015", "0014"),
+}
 
 EXPECTED = {
     (KEYBOARD, 1, 1): ({0: 64}, [True]),
@@ -48,33 +53,62 @@ def check_descriptors(device):
     return found
 
 
-def check_keyboard_reports(usb, boot, nkro):
-    def expect(interface, size, predicate, message):
-        deadline = time.monotonic() + 30
-        while (remaining := deadline - time.monotonic()) > 0:
+def expect_report(usb, interface, size, predicate, message):
+    deadline = time.monotonic() + 30
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
             report = interrupt(usb, interface.in_endpoint, bytes(size), max(1, int(remaining * 1000)))
-            if len(report) == size and predicate(report):
-                return
-        raise ValueError(message)
+        except TimeoutError as error:
+            raise ValueError(message) from error
+        if len(report) == size and predicate(report):
+            return
+    raise ValueError(message)
 
+
+def check_keyboard_reports(usb, boot, nkro, product):
     with claim(usb, boot), claim(usb, nkro):
         old_protocol = get_protocol(usb, boot.number)
         try:
             set_protocol(usb, boot.number, 0)
-            print("Press and release A on Kira in Boot mode.", flush=True)
-            expect(boot, 8, lambda report: 4 in report[2:], "missing Boot A press")
-            expect(boot, 8, lambda report: not any(report), "missing Boot release")
+            print(f"Press and release A on {product} in Boot mode.", flush=True)
+            expect_report(usb, boot, 8, lambda report: 4 in report[2:], "missing Boot A press")
+            expect_report(usb, boot, 8, lambda report: not any(report), "missing Boot release")
 
             set_protocol(usb, boot.number, 1)
             print("Hold A S D F J K L together, then release them.", flush=True)
             keys = [usage - 1 for usage in (4, 22, 7, 9, 13, 14, 15)]
-            expect(nkro, 29, lambda report: all(report[key // 8] & (1 << (key % 8)) for key in keys),
+            expect_report(usb, nkro, 29, lambda report: all(report[key // 8] & (1 << (key % 8)) for key in keys),
                    "missing all seven keys in one NKRO report")
-            expect(nkro, 29, lambda report: not any(report), "missing NKRO release")
+            expect_report(usb, nkro, 29, lambda report: not any(report), "missing NKRO release")
         finally:
             set_protocol(usb, boot.number, old_protocol)
-    print("Kira RTIC Boot and NKRO key reports passed.", flush=True)
+    print(f"{product} RTIC Boot and NKRO key reports passed.", flush=True)
 
+
+
+def check_gemini_controls(usb, interface):
+    with claim(usb, interface):
+        print("Press and release Volume Up.", flush=True)
+        expect_report(usb, interface, 3, lambda report: report == b"\xe9\x00\x00",
+                      "missing consumer Volume Increment press")
+        expect_report(usb, interface, 3, lambda report: not any(report), "missing consumer release")
+        # System Wake Up avoids requesting suspend while the harness owns the interface.
+        print("Hold Fn, press and release Comma, then release Fn.", flush=True)
+        expect_report(usb, interface, 3, lambda report: report == b"\x00\x00\x83",
+                      "missing System Wake Up press")
+        expect_report(usb, interface, 3, lambda report: not any(report), "missing system release")
+
+
+def check_debounce_status(usb, interface, io):
+    require(hidio(io, 0x0031, b"debounce") == b"", "debounce query was not acknowledged")
+    reply = interrupt(usb, interface.in_endpoint, bytes(64))
+    require(len(reply) >= 5 and reply[0] == 0xA0 and reply[2:4] == b"\x34\x00"
+            and 4 <= reply[1] + 2 <= len(reply), f"invalid debounce response: {reply.hex()}")
+    times = reply[4:reply[1] + 2].decode().split()
+    require(times[:1] == ["debounce"] and len(times) == 3
+            and all(value.isdigit() and 1 <= int(value) <= 50 for value in times[1:]),
+            f"invalid debounce values: {times!r}")
+    print("Debounce status reports press/release " + "/".join(times[1:]) + " ms.", flush=True)
 
 
 def check_led_diagnostics(usb, interface, io):
@@ -105,12 +139,18 @@ def check_led_diagnostics(usb, interface, io):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("device", type=Path)
+    parser.add_argument("--board", choices=BOARDS, default="kira")
     parser.add_argument("--descriptors-only", action="store_true")
     parser.add_argument("--keys", action="store_true", help="prompt for Boot and NKRO key presses")
     parser.add_argument("--led-diagnostics", action="store_true", help="read both LED controllers’ open and short masks")
     parser.add_argument("--dfu", action="store_true", help="enter DFU after verifying HID-IO")
+    parser.add_argument("--controls", action="store_true", help="prompt for Gemini media and system keys")
+    parser.add_argument("--debounce", action="store_true", help="query adjustable Gemini debounce settings")
     args = parser.parse_args()
-    if args.descriptors_only and (args.dfu or args.keys or args.led_diagnostics):
+    product, app_pid, dfu_pid = BOARDS[args.board]
+    if args.board != "gemini" and (args.controls or args.debounce):
+        parser.error("--controls and --debounce require --board gemini")
+    if args.descriptors_only and (args.dfu or args.keys or args.led_diagnostics or args.controls or args.debounce):
         parser.error("selected checks require USB transfers")
     device = args.device.resolve(strict=True)
 
@@ -120,11 +160,13 @@ def main():
         except FileNotFoundError:
             return None
 
-    require(ids() == ("308f", "0013") and attribute(device, "product") == "Kira",
-            "select a Kira RTIC application device")
+    require(ids() == ("308f", app_pid) and attribute(device, "product") == product,
+            f"select a {product} RTIC application device")
+    if args.board == "gemini":
+        require(attribute(device, "manufacturer") == "Hexgears", "unexpected USB manufacturer")
     interfaces = check_descriptors(device)
     hid = interfaces[HID_IO, 0, 0]
-    print("Kira RTIC USB descriptor checks passed.", flush=True)
+    print(f"{product} RTIC USB descriptor checks passed.", flush=True)
     if args.descriptors_only:
         return
 
@@ -136,18 +178,22 @@ def main():
         require(len(supported) % 2 == 0 and any(
             supported[i:i + 2] == b"\x16\x00" for i in range(0, len(supported), 2)
         ), "HID-IO discovery did not advertise FlashMode")
-        require(hidio(io, 1, b"\x04") == b"\x04Kira", "HID-IO device name mismatch")
+        require(hidio(io, 1, b"\x04") == b"\x04" + product.encode(), "HID-IO device name mismatch")
         echo = bytes(range(60))
         require(hidio(io, 2, echo) == echo, "HID-IO echo mismatch")
-        print("Kira RTIC HID-IO checks passed.", flush=True)
+        print(f"{product} RTIC HID-IO checks passed.", flush=True)
         if args.led_diagnostics:
             check_led_diagnostics(usb, hid, io)
         if args.keys:
-            check_keyboard_reports(usb, interfaces[KEYBOARD, 1, 1], interfaces[KEYBOARD, 0, 1])
+            check_keyboard_reports(usb, interfaces[KEYBOARD, 1, 1], interfaces[KEYBOARD, 0, 1], product)
+        if args.controls:
+            check_gemini_controls(usb, interfaces[(0x0C, 0x01), 0, 0])
+        if args.debounce:
+            check_debounce_status(usb, hid, io)
         if args.dfu:
             require(hidio(io, 0x16) == bytes(2), "invalid FlashMode acknowledgement")
     if args.dfu:
-        wait_for(ids, lambda value: value == ("308f", "0012"), "Kira DFU did not enumerate", 8)
+        wait_for(ids, lambda value: value == ("308f", dfu_pid), f"{product} DFU did not enumerate", 8)
         print("HID-IO DFU handoff passed.")
 
 
@@ -155,4 +201,4 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError) as error:
-        sys.exit(f"Kira RTIC USB qualification failed: {error}")
+        sys.exit(f"RTIC USB qualification failed: {error}")
