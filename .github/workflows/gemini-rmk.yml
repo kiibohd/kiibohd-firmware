@@ -6,6 +6,7 @@ on:
     paths:
       - 'hexgears/gemini-rmk/**'
       - 'common/sam4-rmk/**'
+      - 'common/sam4s_mpu.rs'
       - 'tools/qualify_usb.py'
       - 'tools/test_qualify_usb.py'
       - 'inputclub/keyboards/kira-rmk/tools/qualify.py'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'hexgears/gemini-rmk/**'
       - 'common/sam4-rmk/**'
+      - 'common/sam4s_mpu.rs'
       - 'tools/qualify_usb.py'
       - 'tools/test_qualify_usb.py'
       - 'inputclub/keyboards/kira-rmk/tools/qualify.py'

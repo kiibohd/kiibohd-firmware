@@ -5,6 +5,8 @@
 compile_error!("Use --no-default-features --features sram-qualification for the SRAM image.");
 
 mod keymap;
+#[path = "../../../common/sam4s_mpu.rs"]
+mod mpu;
 #[path = "../../../common/sam4-rmk/sam4_usb.rs"]
 mod sam4_usb;
 
@@ -165,6 +167,7 @@ async fn main(_spawner: Spawner) {
     core.SYST.disable_interrupt();
     core.SYST.disable_counter();
     SCB::clear_pendst();
+    mpu::configure(&mut core.MPU);
 
     let mut watchdog = Watchdog::new(p.WDT);
     watchdog.feed();
