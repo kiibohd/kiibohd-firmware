@@ -1172,7 +1172,7 @@ dependencies = [
 [[package]]
 name = "kiibohd-hid-io"
 version = "0.1.7"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=fe9da0340f31c68f54edcd6af5d8772f5b74ebc8#fe9da0340f31c68f54edcd6af5d8772f5b74ebc8"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=2c5a8898989d1ce486e0bfd515e2b402c2bff9e0#2c5a8898989d1ce486e0bfd515e2b402c2bff9e0"
 dependencies = [
  "defmt 0.3.101",
  "heapless 0.7.17",
@@ -1197,7 +1197,7 @@ dependencies = [
 [[package]]
 name = "kiibohd-usb"
 version = "0.2.0"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=fe9da0340f31c68f54edcd6af5d8772f5b74ebc8#fe9da0340f31c68f54edcd6af5d8772f5b74ebc8"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=2c5a8898989d1ce486e0bfd515e2b402c2bff9e0#2c5a8898989d1ce486e0bfd515e2b402c2bff9e0"
 dependencies = [
  "defmt 1.2.0",
  "heapless 0.7.17",
@@ -1235,7 +1235,7 @@ dependencies = [
 [[package]]
 name = "kll-compiler"
 version = "0.1.4"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=fe9da0340f31c68f54edcd6af5d8772f5b74ebc8#fe9da0340f31c68f54edcd6af5d8772f5b74ebc8"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=2c5a8898989d1ce486e0bfd515e2b402c2bff9e0#2c5a8898989d1ce486e0bfd515e2b402c2bff9e0"
 dependencies = [
  "alphanumeric-sort",
  "derive-object-merge",
@@ -1252,7 +1252,7 @@ dependencies = [
 [[package]]
 name = "kll-core"
 version = "0.1.9"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=fe9da0340f31c68f54edcd6af5d8772f5b74ebc8#fe9da0340f31c68f54edcd6af5d8772f5b74ebc8"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=2c5a8898989d1ce486e0bfd515e2b402c2bff9e0#2c5a8898989d1ce486e0bfd515e2b402c2bff9e0"
 dependencies = [
  "byteorder",
  "defmt 0.3.101",
@@ -1267,7 +1267,7 @@ dependencies = [
 [[package]]
 name = "kll-hid"
 version = "0.1.3"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=fe9da0340f31c68f54edcd6af5d8772f5b74ebc8#fe9da0340f31c68f54edcd6af5d8772f5b74ebc8"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=2c5a8898989d1ce486e0bfd515e2b402c2bff9e0#2c5a8898989d1ce486e0bfd515e2b402c2bff9e0"
 dependencies = [
  "defmt 0.3.101",
  "num_enum 0.7.6",
@@ -1276,7 +1276,7 @@ dependencies = [
 [[package]]
 name = "layouts-rs"
 version = "0.1.1"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=fe9da0340f31c68f54edcd6af5d8772f5b74ebc8#fe9da0340f31c68f54edcd6af5d8772f5b74ebc8"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=2c5a8898989d1ce486e0bfd515e2b402c2bff9e0#2c5a8898989d1ce486e0bfd515e2b402c2bff9e0"
 dependencies = [
  "derive-object-merge",
  "glob",
