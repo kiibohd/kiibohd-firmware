@@ -162,6 +162,8 @@ def main():
 
     require(ids() == ("308f", app_pid) and attribute(device, "product") == product,
             f"select a {product} RTIC application device")
+    if args.board == "gemini":
+        require(attribute(device, "manufacturer") == "Hexgears", "unexpected USB manufacturer")
     interfaces = check_descriptors(device)
     hid = interfaces[HID_IO, 0, 0]
     print(f"{product} RTIC USB descriptor checks passed.", flush=True)

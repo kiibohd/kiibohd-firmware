@@ -1,6 +1,6 @@
 # Gemini Dusk/Dawn RMK
 
-This experimental build targets the Hexgears Gemini Dusk/Dawn with an ATSAM4S8B. It uses the published `atsam4-hal` 0.6.0 and the same RMK fork and USB transport as Kira. USB provides an eight-byte Boot keyboard report, NKRO in Report protocol, consumer and system reports, Vial, and HID-IO. The 6×19 electrical matrix has 87 populated positions.
+This experimental build targets the Hexgears Gemini Dusk/Dawn with an ATSAM4S8B. It uses the published `atsam4-hal` 0.6.0 and the same RMK fork and USB transport as Kira. USB provides an eight-byte Boot keyboard report, NKRO in Report protocol, consumer and system reports, Vial, and HID-IO. The 6×19 electrical matrix has 87 populated positions. The USB manufacturer string is `Hexgears`.
 
 The original firmware sources are the [Gemini scan and LED map](https://github.com/kiibohd/controller/tree/master/Scan/Gemini_Dusk_Dawn), [factory layout and animations](https://github.com/kiibohd/controller/tree/master/kll/kll/layouts/geminiduskdawn), and [Gemini factory loader](https://github.com/kiibohd/controller/blob/master/Bootloader/Devices/Gemini_Dusk_Dawn.c).
 

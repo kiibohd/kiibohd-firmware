@@ -3,7 +3,8 @@
 This SAM4S8B build uses RTIC, the factory KLL layout and the shared Kiibohd USB
 stack. The [original C build][c-gemini] supplies the reference matrix, Fn
 layers, LED mapping and animation data. The [Gemini RMK build](../gemini-rmk)
-has a separate Vial layout and settings area.
+has a separate Vial layout and settings area. The USB manufacturer string is
+`Hexgears`.
 
 ## Factory controls
 

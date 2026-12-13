@@ -25,13 +25,13 @@ const VID: u16 = 0x308f;
 #[env_item]
 const PID: u16 = 0x0015;
 #[env_item]
-const USB_MANUFACTURER: &str = "Input Club";
+const USB_MANUFACTURER: &str = "Hexgears";
 #[env_item]
 const USB_PRODUCT: &str = "Gemini Dusk/Dawn";
 #[env_item]
 const HIDIO_DEVICE_NAME: &str = "Gemini Dusk/Dawn";
 #[env_item]
-const HIDIO_DEVICE_VENDOR: &str = "Input Club";
+const HIDIO_DEVICE_VENDOR: &str = "Hexgears";
 #[env_item]
 const HIDIO_FIRMWARE_NAME: &str = "kiibohd-firmware";
 

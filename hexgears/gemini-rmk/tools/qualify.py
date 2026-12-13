@@ -48,6 +48,7 @@ def main():
         (attr("idVendor"), attr("idProduct"), attr("product")) == ("308f", "0015", NAME),
         f"Select the attached {NAME} running RMK",
     )
+    usb_tests.require(attr("manufacturer") == "Hexgears", "Unexpected USB manufacturer")
     hid = usb_tests.interfaces(device)
     keyboard, io, vial = (hid[key] for key in (usb_tests.KEYBOARD, usb_tests.HID_IO, usb_tests.VIAL))
     node = Path(f"/dev/bus/usb/{int(attr('busnum')):03}/{int(attr('devnum')):03}")

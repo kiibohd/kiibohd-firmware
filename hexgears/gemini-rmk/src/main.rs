@@ -266,7 +266,7 @@ async fn main(_spawner: Spawner) {
         device_config: DeviceConfig {
             vid: 0x308f,
             pid: 0x0015,
-            manufacturer: "Input Club",
+            manufacturer: "Hexgears",
             product_name: "Gemini Dusk/Dawn",
             serial_number,
             ..Default::default()
