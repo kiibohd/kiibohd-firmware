@@ -5,8 +5,11 @@
 compile_error!("Use --no-default-features --features sram-qualification for the SRAM image.");
 
 mod keymap;
+use atsam4_hal::pac as sam4_pac;
 #[path = "../../../../../common/sam4s_mpu.rs"]
 mod mpu;
+#[path = "../../../../../common/sam4_dacc.rs"]
+mod sam4_dacc;
 #[path = "../../../../../common/sam4-rmk/sam4_usb.rs"]
 mod sam4_usb;
 
@@ -33,7 +36,9 @@ use embedded_hal::digital::{InputPin, OutputPin};
 use embedded_hal_02::watchdog::Watchdog as _;
 use keymap::LAYERS;
 use keystone_core::{
+    audio::{AudioConfig, AudioEngine, AudioPreset},
     board_map::{KeystoneVariant, PhysicalLayout},
+    movie::{MovieCapabilities, MovieCompositor},
     protocol::HostAction,
     settings::{KeystoneSettings, SLOT_BYTES, SettingsError, SettingsFlash},
 };
@@ -76,10 +81,19 @@ const _: () = assert!(
 
 #[cfg(feature = "flash-storage")]
 const RGB_STORAGE_SLOT: u8 = 0;
+#[cfg(feature = "flash-storage")]
+const SETTINGS_HEADER_SLOT: u8 = 1;
+#[cfg(feature = "flash-storage")]
+const SETTINGS_OVERRIDE_BASE_SLOT: u8 = 2;
+#[cfg(feature = "flash-storage")]
+const SETTINGS_OVERRIDE_SLOTS: usize = 10; // up to 30 per-key overrides (3 * 5 B per 16 B slot)
 
 struct BoardState {
     lighting: Lighting,
+    movie: MovieCompositor,
     settings: KeystoneSettings,
+    settings_generation: u32,
+    audio: AudioEngine,
     settings_dirty: bool,
     recalibrate_all: bool,
     recalibrate_scancode: Option<u16>,
@@ -101,7 +115,15 @@ impl BoardState {
                 locks: 0,
                 active_layer: 0,
             },
+            movie: MovieCompositor::new(MovieCapabilities::for_keystone(KeystoneVariant::Fullsize)),
             settings: KeystoneSettings::factory_default(),
+            settings_generation: 0,
+            audio: AudioEngine::new(AudioConfig {
+                muted: true,
+                volume: 64,
+                preset: AudioPreset::QuietTactile,
+                upstroke: false,
+            }),
             settings_dirty: false,
             recalibrate_all: false,
             recalibrate_scancode: None,
@@ -109,6 +131,15 @@ impl BoardState {
             unhealthy_keys: 0,
             travel: [0; 116],
         }
+    }
+
+    fn sync_audio_config(&mut self) {
+        self.audio.set_config(AudioConfig {
+            muted: self.settings.audio_muted,
+            volume: self.settings.audio_volume,
+            preset: AudioPreset::from_u8(self.settings.audio_preset),
+            upstroke: self.settings.audio_upstroke,
+        });
     }
 }
 
@@ -259,7 +290,10 @@ async fn main(_spawner: Spawner) {
         &mut sense_pins,
     );
 
-    let cycles_per_us = get_master_clock_frequency().raw() / 1_000_000;
+    let mck_hz = get_master_clock_frequency().raw();
+    let cycles_per_us = mck_hz / 1_000_000;
+    let mut dacc = sam4_dacc::Sam4DaccAudio::new();
+    dacc.init(mck_hz);
     let strobes = StrobeBank::new(
         [
             pins.strobe1.downgrade(),
@@ -365,7 +399,14 @@ async fn main(_spawner: Spawner) {
         },
         run_hid_io(hid, layout),
         capture_board_events(),
-        run_board(&mut issi, led_shutdown, &keymap, &mut watchdog, &p.GPBR),
+        run_board(
+            &mut issi,
+            &mut dacc,
+            led_shutdown,
+            &keymap,
+            &mut watchdog,
+            &p.GPBR,
+        ),
     )
     .await;
 }
@@ -447,7 +488,12 @@ impl KeystoneHallMatrix {
                     }
                     let index = col * ROWS + row;
                     let update = self.pipeline.record(index, scancode, raw);
-                    board(|s| s.travel[usize::from(scancode)] = update.travel);
+                    board(|s| {
+                        s.travel[usize::from(scancode)] = update.travel;
+                        if let Some(down) = update.physical_transition {
+                            s.audio.trigger_transition(down);
+                        }
+                    });
                     if let Some(pressed) = update.digital_change {
                         publish_event_async(KeyboardEvent::key(row as u8, col as u8, pressed))
                             .await;
@@ -486,14 +532,17 @@ async fn run_hid_io(
     mut hid: HidReaderWriter<'static, sam4_usb::Driver<'static>, REPORT_SIZE, REPORT_SIZE>,
     layout: PhysicalLayout,
 ) -> ! {
+    // Allow run_board to finish initial flash restore before first HID-IO settings read.
+    Timer::after_millis(20).await;
+    let (init_settings, init_gen) = board(|s| (s.settings.clone(), s.settings_generation));
     let mut hidio = KeystoneHidIo::new(
         BOARD_NAME,
         env!("CARGO_PKG_VERSION"),
         KeystoneVariant::Fullsize,
         layout,
         true,
-        board(|s| s.settings.clone()),
-        0,
+        init_settings,
+        init_gen,
     );
     let mut request = [0u8; REPORT_SIZE];
     loop {
@@ -506,21 +555,38 @@ async fn run_hid_io(
         .await
         {
             Either::First(Ok(length)) => {
-                let outcome = hidio.respond::<NoopFlash>(&request[..length], None);
+                let now_ms = Instant::now().as_millis() as u32;
+                let outcome = board(|s| {
+                    hidio.respond::<NoopFlash>(&request[..length], now_ms, &mut s.movie, None)
+                });
                 match outcome.action {
                     HostAction::ApplySettings => {
                         let next = hidio.host.active.clone();
                         board(|s| {
                             s.settings = next;
+                            s.sync_audio_config();
                             s.settings_dirty = true;
                         });
+                    }
+                    HostAction::CommitSettings => {
+                        let next = hidio.host.active.clone();
+                        let generation = hidio.host.generation;
+                        let _ = save_keystone_settings(&next, generation).await;
+                        board(|s| {
+                            s.settings = next;
+                            s.settings_generation = generation;
+                            s.sync_audio_config();
+                            s.settings_dirty = true;
+                        });
+                    }
+                    HostAction::PreviewAudio { preset } => {
+                        board(|s| s.audio.preview_preset(AudioPreset::from_u8(preset)));
                     }
                     HostAction::RecalibrateAll => board(|s| s.recalibrate_all = true),
                     HostAction::RecalibrateKey { scancode } => {
                         board(|s| s.recalibrate_scancode = Some(scancode))
                     }
-                    HostAction::EnterDfu => {}
-                    HostAction::PreviewAudio { .. } | HostAction::None => {}
+                    HostAction::EnterDfu | HostAction::None => {}
                 }
                 if let Some(reply) = outcome.report
                     && hid.write(&reply).await.is_ok()
@@ -560,6 +626,112 @@ async fn save_rgb() -> bool {
     false
 }
 
+#[cfg(feature = "flash-storage")]
+async fn save_keystone_settings(settings: &KeystoneSettings, generation: u32) -> bool {
+    let mut overrides = [(0u8, 0u16, 0u16); SETTINGS_OVERRIDE_SLOTS * 3];
+    let mut ov_count = 0usize;
+    for (idx, &(p, r)) in settings.key_overrides.iter().enumerate() {
+        if p == 0 && r == 0 {
+            continue;
+        }
+        if ov_count < overrides.len() {
+            overrides[ov_count] = ((idx + 1) as u8, p, r);
+            ov_count += 1;
+        }
+    }
+    let mut header = [0u8; 16];
+    header[0..2].copy_from_slice(&settings.default_press.to_le_bytes());
+    header[2..4].copy_from_slice(&settings.default_release.to_le_bytes());
+    header[4] = u8::from(settings.audio_muted);
+    header[5] = settings.audio_volume;
+    header[6] = settings.audio_preset;
+    header[7] = u8::from(settings.audio_upstroke);
+    header[8] = settings.led_brightness;
+    header[9] = settings.led_effect;
+    header[10] = settings.adaptive_mode;
+    header[11] = ov_count as u8;
+    header[12..16].copy_from_slice(&generation.to_le_bytes());
+    if rmk::storage::store_user_data(SETTINGS_HEADER_SLOT, &header)
+        .await
+        .is_err()
+    {
+        return false;
+    }
+    for slot_idx in 0..SETTINGS_OVERRIDE_SLOTS {
+        let base = slot_idx * 3;
+        if base >= ov_count {
+            break;
+        }
+        let n = (ov_count - base).min(3);
+        let mut buf = [0u8; 15];
+        for i in 0..n {
+            let (sw, p, r) = overrides[base + i];
+            buf[i * 5] = sw;
+            buf[i * 5 + 1..i * 5 + 3].copy_from_slice(&p.to_le_bytes());
+            buf[i * 5 + 3..i * 5 + 5].copy_from_slice(&r.to_le_bytes());
+        }
+        if rmk::storage::store_user_data(
+            SETTINGS_OVERRIDE_BASE_SLOT + slot_idx as u8,
+            &buf[..n * 5],
+        )
+        .await
+        .is_err()
+        {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(not(feature = "flash-storage"))]
+async fn save_keystone_settings(_settings: &KeystoneSettings, _generation: u32) -> bool {
+    false
+}
+
+#[cfg(feature = "flash-storage")]
+async fn load_keystone_settings() -> Option<(KeystoneSettings, u32)> {
+    let hdr = rmk::storage::read_user_data(SETTINGS_HEADER_SLOT).await?;
+    if hdr.len() < 16 {
+        return None;
+    }
+    let mut s = KeystoneSettings::factory_default();
+    s.default_press = u16::from_le_bytes([hdr[0], hdr[1]]);
+    s.default_release = u16::from_le_bytes([hdr[2], hdr[3]]);
+    s.audio_muted = hdr[4] != 0;
+    s.audio_volume = hdr[5];
+    s.audio_preset = hdr[6];
+    s.audio_upstroke = hdr[7] != 0;
+    s.led_brightness = hdr[8];
+    s.led_effect = hdr[9];
+    s.adaptive_mode = hdr[10];
+    let ov_count = usize::from(hdr[11]).min(SETTINGS_OVERRIDE_SLOTS * 3);
+    let generation = u32::from_le_bytes([hdr[12], hdr[13], hdr[14], hdr[15]]);
+    let mut loaded = 0usize;
+    for slot_idx in 0..SETTINGS_OVERRIDE_SLOTS {
+        if loaded >= ov_count {
+            break;
+        }
+        if let Some(bytes) =
+            rmk::storage::read_user_data(SETTINGS_OVERRIDE_BASE_SLOT + slot_idx as u8).await
+        {
+            for chunk in bytes.as_chunks::<5>().0 {
+                if loaded >= ov_count {
+                    break;
+                }
+                let sw = usize::from(chunk[0]);
+                if sw > 0 && sw <= s.key_overrides.len() {
+                    let p = u16::from_le_bytes([chunk[1], chunk[2]]);
+                    let r = u16::from_le_bytes([chunk[3], chunk[4]]);
+                    s.key_overrides[sw - 1] = (p, r);
+                }
+                loaded += 1;
+            }
+        }
+    }
+    s.validate(40).ok()?;
+    Some((s, generation))
+}
+
 async fn capture_board_events() -> ! {
     let mut locks = LedIndicatorEvent::subscriber();
     let mut actions = ActionEvent::subscriber();
@@ -573,10 +745,12 @@ async fn capture_board_events() -> ! {
                         1..=5 => s.lighting.apply_action(code),
                         6 => {
                             s.settings.audio_muted = !s.settings.audio_muted;
+                            s.sync_audio_config();
                             s.settings_dirty = true;
                         }
                         7 => {
                             s.settings.audio_preset = (s.settings.audio_preset % 4) + 1;
+                            s.sync_audio_config();
                             s.settings_dirty = true;
                         }
                         _ => {}
@@ -590,18 +764,30 @@ async fn capture_board_events() -> ! {
 
 async fn run_board(
     issi: &mut Is31fl3743bSpi,
+    dacc: &mut sam4_dacc::Sam4DaccAudio,
     mut led_shutdown: impl OutputPin,
     keymap: &KeyMap<'_>,
     watchdog: &mut Watchdog,
     backup: &GPBR,
 ) -> ! {
     #[cfg(feature = "flash-storage")]
-    if let Some(bytes) = rmk::storage::read_user_data(RGB_STORAGE_SLOT).await {
-        board(|s| s.lighting.restore_settings(&bytes));
+    {
+        if let Some(bytes) = rmk::storage::read_user_data(RGB_STORAGE_SLOT).await {
+            board(|s| s.lighting.restore_settings(&bytes));
+        }
+        if let Some((settings, generation)) = load_keystone_settings().await {
+            board(|s| {
+                s.settings = settings;
+                s.settings_generation = generation;
+                s.sync_audio_config();
+                s.settings_dirty = true;
+            });
+        }
     }
 
     let mut issi_active = true;
     let mut phase = 0u32;
+    let mut led_tick = 0u8;
     loop {
         watchdog.feed();
         let (dfu, lighting) = board(|s| {
@@ -609,6 +795,10 @@ async fn run_board(
             (s.dfu_requested, s.lighting)
         });
         if dfu {
+            board(|s| {
+                s.movie.on_suspend_or_dfu();
+                dacc.silence_now(&mut s.audio);
+            });
             // Drive PA15 LOW: shuts down IS31FL3743B and illuminates yellow DFU LEDs.
             let _ = led_shutdown.set_low();
             write_bootloader_marker(backup, true);
@@ -617,20 +807,48 @@ async fn run_board(
 
         let usb_status = current_connection_status().usb;
         if usb_status == UsbState::Configured {
-            if !issi_active {
-                issi.set_enabled(true);
-                issi_active = true;
+            board(|s| {
+                s.audio.set_suspended(false);
+                dacc.poll(&mut s.audio);
+            });
+            led_tick = led_tick.wrapping_add(1);
+            if led_tick % 8 == 0 {
+                if !issi_active {
+                    issi.set_enabled(true);
+                    issi_active = true;
+                }
+                let now_ms = Instant::now().as_millis() as u32;
+                let frames = board(|s| {
+                    s.movie.tick(now_ms);
+                    if s.movie.is_active() {
+                        let mut chips = [[0u8; 198]; 2];
+                        s.movie
+                            .render_keystone(KeystoneVariant::Fullsize, &mut chips);
+                        lighting.overlay_indicators(&mut chips);
+                        chips
+                    } else {
+                        lighting.render(KeystoneVariant::Fullsize, phase)
+                    }
+                });
+                issi.write_pwm_frames(&frames);
+                if !lighting.paused {
+                    phase = phase.wrapping_add(32 + u32::from(lighting.speed) * 2);
+                }
             }
-            let frames = lighting.render(KeystoneVariant::Fullsize, phase);
-            issi.write_pwm_frames(&frames);
-            if !lighting.paused {
-                phase = phase.wrapping_add(32 + u32::from(lighting.speed) * 2);
+        } else {
+            board(|s| {
+                s.movie.on_suspend_or_dfu();
+                s.audio.set_suspended(true);
+                dacc.silence_now(&mut s.audio);
+            });
+            if issi_active {
+                // Software shutdown keeps PA15 HIGH so yellow DFU LEDs stay OFF while suspended.
+                issi.set_enabled(false);
+                issi_active = false;
             }
-        } else if issi_active {
-            // Software shutdown keeps PA15 HIGH so yellow DFU LEDs stay OFF while suspended.
-            issi.set_enabled(false);
-            issi_active = false;
         }
-        Timer::after_millis(16).await;
+        // 2 ms cadence keeps 5.8 ms DACC PDC ping-pong buffers fed with zero underruns while
+        // updating ISSI LED frames at ~62.5 Hz (every 8th tick = 16 ms).
+        Timer::after_millis(2).await;
     }
 }

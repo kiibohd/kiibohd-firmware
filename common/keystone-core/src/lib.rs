@@ -7,6 +7,9 @@
 
 #![no_std]
 
+pub mod audio;
 pub mod board_map;
+pub mod diagnostics;
+pub mod movie;
 pub mod protocol;
 pub mod settings;

@@ -1,34 +1,41 @@
-# Keystone Baseline & Qualification Evidence Log
+# Keystone Qualification & Evidence Log
 
-This document records the pinned repository baseline, build budgets, schematic
-hardware inventory, and open physical qualification gates for Keystone Fullsize
-and Keystone TKL (RTIC and RMK).
+This document records the pinned repository revisions, verified firmware and bootloader
+build budgets, schematic hardware inventory, live SAM4S Xplained Pro (`ATSAM4SD32C`)
+silicon test results, host/simulator test counts, and pending physical Keystone hardware
+qualification gates.
 
-## 1. Baseline Repository Revisions
+## 1. Repository Branches & Logical PR Slices
 
-| Repository | Revision / Branch | Notes |
+| Repository | Branch | Scope |
 | --- | --- | --- |
-| `kiibohd/kiibohd-firmware` | `4284ef1` (`main` baseline) | Branch `keystone/baseline-and-fixes` adds schematic fixes and qualification runner. |
-| `kiibohd/kiibohd-bootloader` | `b56ac4f` (`main` baseline) | Adding Keystone Fullsize (`KSFS`) and TKL (`KSTK`) targets to `boards/sam4s8b`. |
-| `kiibohd/kiibohd-core` | `2c5a8898` (locked in `Cargo.lock`) | Shared `kll-core`, `kiibohd-hall-effect`, `kiibohd-hid-io`, `kiibohd-usb`. |
-| `atsam-rs/atsam4-hal` | `0.6.0` | ATSAM4S8B / ATSAM4SD32C HAL (`adc`, `dacc`, `spi`, `udp`, `embassy-usb`). |
-| `kiibohd/pcb-next` | `HEAD` (`Keystone/`, `KeystoneTKL/`) | Verified KiCad schematics, netlists, and PCBs. |
-| `kiibohd/controller-next` | `Keystone`, `Keystone_Bootloader`, `HETest`, `HETest2` | Audited for hardware safety, ADC timing, DAC prototype, and RGB maps. |
+| `kiibohd/kiibohd-bootloader` | `keystone/signed-dfu` | Signed Rust DFU bootloaders for Keystone Fullsize (`KSFS` / `308f:0026`) and TKL (`KSTK` / `308f:0028`) with safe active-LOW strobe & solenoid parking |
+| `kiibohd/kiibohd-core` | `keystone/hall-pipeline` | Shared `no_std` Hall pipeline, normalized `0..=4000` travel, `SensorHealth`, manual actuation, intent engine (`CoexistWithDigital` / `ConsumeDigital`), and opt-in `AdaptiveKeyEstimator` (`Off` default) |
+| `hid-io/hid-io-core` | `keystone/protocol-and-host` | Versioned HID-IO contract (`0x0060..0x0065`, `0x0070..0x0073`), `SimulatedKeystoneDevice`, `hid-io-tray` Keystone client + `keystone-cli`, profile manager, virtual gamepad mapper, creative-app adapter, and OS capability matrix |
+| `kiibohd/kll-spec` | `keystone/analog-intent-spec` | Specification of `KLLAnalogFullScale`, `DepthPress`/`DepthRelease` crossings, `DepthIntentAtLeast`/`DepthIntentBelow` peak-intent bands, and action ownership |
+| `kiibohd/kiibohd-firmware` | `keystone/baseline-and-fixes` | Baseline Hall matrix/ADC/scancode bugfixes, `PA16` solenoid boot parking, qualification runner (`tools/qualify_keystone.py`) |
+| `kiibohd/kiibohd-firmware` | `keystone/core-and-settings` | Shared `common/keystone-core` crate: verified `pcb-next` LED maps (`[B,G,R]`), `PA29`/`PA30` strap decoder, crash-safe two-slot EFC0 settings journal, and golden-vector HID-IO state |
+| `kiibohd/kiibohd-firmware` | `keystone/rtic-and-rmk` | Completed Keystone Fullsize/TKL RTIC targets (464 KiB flash map, MPU guard, GPBR DFU handoff, real lock LEDs, `hidio_send_irq` fix) + full `fullsize-rmk` and `tkl-rmk` RMK bring-up |
+| `kiibohd/kiibohd-firmware` | `keystone/audio-and-movies` | Fixed-point 4-preset DACC percussive audio + SAM4S `TC0 Ch2`/`DACC` PDC driver, `0x0070..0x0073` backlit movie compositor + target matrix + host movie player, and factory diagnostics |
 
-## 2. Baseline RTIC Build Budgets (`thumbv7em-none-eabi`, `--release`)
+## 2. Final Build Budgets (`thumbv7em-none-eabi`, `--release`)
 
-Flash application budget with the 16 KiB bootloader, 16 KiB RTIC+RMK settings,
-and 8 KiB signed update journal is **464 KiB (475,136 bytes)** at `0x00404000–0x00477fff`.
-SRAM budget is **128 KiB (131,072 bytes)** at `0x20000000–0x2001ffff`.
+Unified ATSAM4S8B 512 KiB flash partition map:
+- `0x0040_0000..0x0040_3fff` (16 KiB): Signed Rust DFU bootloader
+- `0x0040_4000..0x0047_7fff` (464 KiB): Application image (RTIC or RMK)
+- `0x0047_8000..0x0047_9fff` (8 KiB): Crash-safe two-slot Keystone settings journal
+- `0x0047_a000..0x0047_bfff` (8 KiB): RMK Vial dynamic keymap storage
+- `0x0047_c000..0x0047_dfff` (8 KiB): Bootloader signed update journal
+- `0x0047_e000..0x0047_ffff` (8 KiB): Reserved / factory calibration
 
-| Image | Variant | Flash (`text`) | RAM (`bss`+`uninit`+`data`) | Status |
-| --- | --- | ---: | ---: | --- |
-| `keystonefs` (baseline stock, pre-fix) | Fullsize RTIC | 124,892 B | 23,852 B | Reproducible build |
-| `keystonetkl` (baseline stock, pre-fix) | TKL RTIC | 124,472 B | 22,788 B | Reproducible build |
-| `keystonefs` (stock, post-Phase 1 fixes) | Fullsize RTIC | 125,960 B | 23,680 B | Full `S1..S115` map + bugfixes |
-| `keystonetkl` (stock, post-Phase 1 fixes) | TKL RTIC | 124,440 B | 22,616 B | Post-Phase 1 bugfixes |
-| `keystonefs` (intent-demo) | Fullsize RTIC | 124,856 B | 23,680 B | Verified CI build |
-| `keystonetkl` (intent-demo) | TKL RTIC | 124,648 B | 22,616 B | Verified CI build |
+| Image | Variant | Flash (`text`) | Budget % | RAM (`bss`+`data`) | RAM % | Status |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| `sam4s8b-dfu` (`flash-keystone-fs`) | Fullsize Bootloader | 15,364 B | 93.8% of 16 KiB | — | — | **PASS** (live DFU verified) |
+| `sam4s8b-dfu` (`flash-keystone-tkl`) | TKL Bootloader | 15,372 B | 93.8% of 16 KiB | — | — | **PASS** (cross-build + unit tests) |
+| `keystonefs` (RTIC) | Fullsize RTIC | 131,916 B | 27.8% of 464 KiB | 25,132 B | 19.2% of 128 KiB | **PASS** (stock + `intent-demo.kll`) |
+| `keystonetkl` (RTIC) | TKL RTIC | 130,656 B | 27.5% of 464 KiB | 24,044 B | 18.3% of 128 KiB | **PASS** (stock + `intent-demo.kll`) |
+| `keystone-fullsize-rmk` | Fullsize RMK | 157,352 B | 33.1% of 464 KiB | 20,348 B | 15.5% of 128 KiB | **PASS** (live SAM4SD32C verified) |
+| `keystone-tkl-rmk` | TKL RMK | 156,296 B | 32.9% of 464 KiB | 19,740 B | 15.1% of 128 KiB | **PASS** (cross-build + host tests) |
 
 ## 3. Verified Schematic Hardware Matrix (`kiibohd/pcb-next`)
 
@@ -47,11 +54,20 @@ SRAM budget is **128 KiB (131,072 bytes)** at `0x20000000–0x2001ffff`.
 | Optional audio (`+BUZZER`) | `BZ1` Murata `PKMCS0909E4000-R1` directly on `PB13` (`DAC0`) → `GND` | Same |
 | Optional solenoid (`+SOLENOID`) | `L2` via `FDN327N` N-MOSFET on `PA16` (active-HIGH, parked LOW at boot) | Same |
 
-## 4. Hardware & Validation Gate Log
+## 4. Automated Test & Live Silicon Verification Summary
 
-| Gate | Environment | Status | Evidence |
+| Suite / Gate | Environment | Status | Evidence |
 | --- | --- | --- | --- |
-| Baseline RTIC cross-builds (stock + intent-demo) | Linux CI / local host | **PASS** | Section 2 budgets above |
-| Qualification runner (`tools/qualify_keystone.py`) | Simulated CI | **PASS** | `tools/test_qualify_keystone.py` |
-| SAM4S Xplained Pro (`ATSAM4SD32C`, J-Link + Beagle 12) | Attached dev board | **IN PROGRESS** | Phase 1b bootloader / Phase 4 RMK / Phase 5 DACC |
-| Keystone Fullsize & TKL physical prototypes | Hardware unavailable | **PENDING** | Deferred to Phase 9 (all physical gates marked `pending`) |
+| `kiibohd-bootloader` unit tests (`rust-p256` & `compact-p256`) | Linux host | **PASS** | 22/22 passed |
+| `kiibohd-hall-effect` pipeline, intent & adaptive tests | Linux host + `thumbv7em` check | **PASS** | 16/16 passed (`--features kll-core`) |
+| `hid-io-protocol` Keystone wire & simulator tests | Linux host + `thumbv7em` check | **PASS** | 35/35 passed (golden vectors verified) |
+| `hid-io-tray` + `keystone-cli` host tests | Linux host | **PASS** | 14/14 passed (12 lib + 2 tray) + simulator & live CLI verified |
+| `common/keystone-core` unit tests + LLVM coverage | Linux host | **PASS** | 15/15 passed; **92.95% line / 94.80% region coverage** (all 6 modules >80%, gate ≥80%) |
+| `fullsize-rmk` & `tkl-rmk` host tests | Linux host | **PASS** | 9/9 + 9/9 passed |
+| `tools/test_qualify_*.py` & `tools/test_keystone_movie_player.py` | Linux host | **PASS** | 9/9 passed (all 3 movie demo clips + mono/interrupt cleanup) |
+| SAM4S Xplained Pro (`ATSAM4SD32C`) DFU & Flash Smoke | Live silicon (J-Link + Beagle 12, port `3-1`) | **PASS** | `qualify-sam4s-dfu.py` PASS; `FLASH_SMOKE_RESULT=0x4b424c02` |
+| SAM4S Xplained Pro signed `KSFS` bootloader + `keystone-fullsize-rmk` | Live silicon (port `3-1`) | **PASS** | Rejected `KSTK` (`exit=74`); accepted signed `KSFS`; enumerated `308f:0027` with Boot/NKRO + Aux + Vial/VialRGB + HID-IO; live `0x0000..0x0016`, `0x0060..0x0073`, live `0x0064` telemetry, live `keystone-cli` (`profile-export`/`import`, `gamepad-demo`), and `0x0016` DFU handoff back to `308f:0026` |
+| SAM4S Xplained Pro cold-reboot EFC0 settings persistence | Live silicon (HID-IO `0x0062 Commit` + SWD reset) | **PASS** | Committed `1650/1350` (`gen=1`), hard-reset MCU, read back `default_press=1650, default_release=1350, generation=1` |
+| SAM4S Xplained Pro live USB HID-IO backlit movie streaming | Live silicon (`tools/keystone_movie_player.py --hidraw`) | **PASS** | `connection-check` 40 frames (38.0 FPS), `comet` 48 frames (39.1 FPS), `two-zone-pulse` 42 frames (38.0 FPS) — 1,040 chunks / 130 frames, 0 errors |
+| SAM4S Xplained Pro `TC0 Ch2` + `DACC` PDC 44.1 kHz playback | Live silicon (HID-IO `0x0065` + SWD) | **PASS** | `DACC_BLOCKS_SENT=6` (1,536 samples), `DACC_UNDERRUNS=0`, `MR=0x26000107`, `CHSR=0x1`, clean idle drain (`TCR=0, TNCR=0, PTSR=0`) |
+| **Phase 9 Physical Keystone Fullsize & TKL Hardware Gates** | Physical Keystone PCBs | **PENDING** | Deferred until physical Keystone boards are on hand: PCB rev/polarity inventory, SWD backup, LC605 noise/travel/crosstalk sweep, per-key actuation/intent feel, physical `[B,G,R]` + `LED2`/`LED3` + `PA15` check, `BZ1` piezo acoustic check, `PA16` solenoid population check, USB suspend/remote-wake, cold boot & power-loss stress |

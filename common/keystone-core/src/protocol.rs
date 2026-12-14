@@ -53,6 +53,7 @@ pub mod flags {
 pub enum HostAction {
     None,
     ApplySettings,
+    CommitSettings,
     PreviewAudio { preset: u8 },
     RecalibrateAll,
     RecalibrateKey { scancode: u16 },
@@ -345,11 +346,11 @@ impl KeystoneHostState {
                         }
                     }
                 } else {
-                    self.generation = self.generation.wrapping_add(1);
+                    self.generation = self.generation.wrapping_add(1).max(1);
                     self.active = self.staged.clone();
                     reply[0] = Status::Ok as u8;
                     reply[1..5].copy_from_slice(&self.generation.to_le_bytes());
-                    (5, HostAction::ApplySettings)
+                    (5, HostAction::CommitSettings)
                 }
             }
             0x13 => {
@@ -365,7 +366,7 @@ impl KeystoneHostState {
                         self.staged = KeystoneSettings::factory_default();
                         self.active = self.staged.clone();
                         reply[0] = Status::Ok as u8;
-                        (1, HostAction::ApplySettings)
+                        (1, HostAction::CommitSettings)
                     }
                     2 => {
                         self.staged.adaptive_mode = 0;
@@ -616,5 +617,269 @@ mod tests {
         );
         assert_eq!(frame[8], 1); // FULL_SNAPSHOT recovery
         assert_eq!(u16::from_le_bytes([frame[10], frame[11]]), 1);
+    }
+
+    #[test]
+    fn validates_all_error_paths_cancel_reset_scopes_health_audio_and_dfu() {
+        let mut state = KeystoneHostState::new(
+            KeystoneVariant::Fullsize,
+            PhysicalLayout::Ansi,
+            RuntimeKind::Rmk,
+            true,
+            KeystoneSettings::factory_default(),
+            0,
+        );
+        let mut reply = [0u8; 64];
+
+        // Unknown command ID -> NotSupported
+        assert_eq!(
+            state.handle::<RamFlash>(0x9999, &[], &mut reply, None),
+            (1, HostAction::None)
+        );
+        assert_eq!(reply[0], Status::NotSupported as u8);
+
+        // Bad protocol version on capabilities, health, settings, telemetry, audio
+        assert_eq!(
+            state.handle::<RamFlash>(0x0060, &[99], &mut reply, None).0,
+            2
+        );
+        assert_eq!(reply[0], Status::UnsupportedVersion as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0061, &[99, 1], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::UnsupportedVersion as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0062, &[99, 1], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::UnsupportedVersion as u8);
+        assert_eq!(
+            state.handle::<RamFlash>(0x0062, &[1], &mut reply, None).0,
+            1
+        );
+        assert_eq!(reply[0], Status::InvalidParameter as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0063, &[99, 0], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::UnsupportedVersion as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0065, &[99, 1], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::UnsupportedVersion as u8);
+
+        // Health summary, recalibrate all, recalibrate single key (valid + out-of-range + bad op)
+        assert_eq!(
+            state.handle::<RamFlash>(0x0061, &[1, 0x01], &mut reply, None),
+            (9, HostAction::None)
+        );
+        assert_eq!(reply[0], Status::Ok as u8);
+        assert_eq!(
+            state.handle::<RamFlash>(0x0061, &[1, 0x02], &mut reply, None),
+            (1, HostAction::RecalibrateAll)
+        );
+        assert_eq!(
+            state.handle::<RamFlash>(0x0061, &[1, 0x03, 1, 0], &mut reply, None),
+            (1, HostAction::RecalibrateKey { scancode: 1 })
+        );
+        assert_eq!(
+            state.handle::<RamFlash>(0x0061, &[1, 0x03, 0, 0], &mut reply, None),
+            (1, HostAction::None)
+        );
+        assert_eq!(reply[0], Status::OutOfRange as u8);
+        assert_eq!(
+            state.handle::<RamFlash>(0x0061, &[1, 0x99], &mut reply, None),
+            (1, HostAction::None)
+        );
+        assert_eq!(reply[0], Status::InvalidParameter as u8);
+
+        // Settings read, stage default (ok + hysteresis error + out-of-range), clear override, audio, adaptive, validate, apply, cancel, commit without journal, reset scopes
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0062, &[1, 0x01], &mut reply, None)
+                .0,
+            13
+        );
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0062, &[1, 0x02, 100, 0, 90, 0], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::InsufficientHysteresis as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0062, &[1, 0x02, 0, 0, 0, 0], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::OutOfRange as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0062, &[1, 0x02, 0xDC, 0x05, 0xB0, 0x04], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::Ok as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(
+                    0x0062,
+                    &[1, 0x03, 0, 0, 0xDC, 0x05, 0xB0, 0x04],
+                    &mut reply,
+                    None
+                )
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::OutOfRange as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0062, &[1, 0x03, 1, 0, 100, 0, 90, 0], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::InsufficientHysteresis as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0062, &[1, 0x04, 1, 0], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::Ok as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0062, &[1, 0x04, 0, 0], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::OutOfRange as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0062, &[1, 0x05, 0, 128, 3, 1], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::Ok as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0062, &[1, 0x05, 0, 128, 9, 1], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::OutOfRange as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0062, &[1, 0x06, 1], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::Ok as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0062, &[1, 0x06, 9], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::OutOfRange as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0062, &[1, 0x10], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::Ok as u8);
+        assert_eq!(
+            state.handle::<RamFlash>(0x0062, &[1, 0x11], &mut reply, None),
+            (1, HostAction::ApplySettings)
+        );
+        assert_eq!(
+            state.handle::<RamFlash>(0x0062, &[1, 0x13], &mut reply, None),
+            (1, HostAction::None)
+        );
+        assert_eq!(
+            state.handle::<RamFlash>(0x0062, &[1, 0x12], &mut reply, None),
+            (5, HostAction::CommitSettings)
+        );
+        assert_eq!(
+            state.handle::<RamFlash>(0x0062, &[1, 0x14, 2], &mut reply, None),
+            (1, HostAction::ApplySettings)
+        );
+        assert_eq!(
+            state.handle::<RamFlash>(0x0062, &[1, 0x14, 3], &mut reply, None),
+            (1, HostAction::RecalibrateAll)
+        );
+        assert_eq!(
+            state.handle::<RamFlash>(0x0062, &[1, 0x14, 1], &mut reply, None),
+            (1, HostAction::CommitSettings)
+        );
+        assert_eq!(
+            state.handle::<RamFlash>(0x0062, &[1, 0x14, 99], &mut reply, None),
+            (1, HostAction::None)
+        );
+        assert_eq!(reply[0], Status::InvalidParameter as u8);
+        assert_eq!(
+            state.handle::<RamFlash>(0x0062, &[1, 0xFE], &mut reply, None),
+            (1, HostAction::None)
+        );
+
+        // Telemetry invalid count & out-of-range scancode + empty frame returns None
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0063, &[1, 20], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::OutOfRange as u8);
+        assert_eq!(
+            state
+                .handle::<RamFlash>(0x0063, &[1, 1, 200, 0], &mut reply, None)
+                .0,
+            1
+        );
+        assert_eq!(reply[0], Status::OutOfRange as u8);
+        let mut frame = [0u8; 64];
+        assert_eq!(state.build_telemetry_frame(0, |_| 0, &mut frame), None);
+
+        // Audio read / set / preview / invalid + DFU 0x0016
+        assert_eq!(
+            state.handle::<RamFlash>(0x0065, &[1, 0x01], &mut reply, None),
+            (4, HostAction::None)
+        );
+        assert_eq!(
+            state.handle::<RamFlash>(0x0065, &[1, 0x02, 0, 100, 2], &mut reply, None),
+            (1, HostAction::ApplySettings)
+        );
+        assert_eq!(
+            state.handle::<RamFlash>(0x0065, &[1, 0x02, 0, 100, 9], &mut reply, None),
+            (1, HostAction::None)
+        );
+        assert_eq!(reply[0], Status::OutOfRange as u8);
+        assert_eq!(
+            state.handle::<RamFlash>(0x0065, &[1, 0x03, 4], &mut reply, None),
+            (1, HostAction::PreviewAudio { preset: 4 })
+        );
+        assert_eq!(
+            state.handle::<RamFlash>(0x0065, &[1, 0x03, 9], &mut reply, None),
+            (1, HostAction::None)
+        );
+        assert_eq!(
+            state.handle::<RamFlash>(0x0065, &[1, 0x99], &mut reply, None),
+            (1, HostAction::None)
+        );
+        assert_eq!(
+            state.handle::<RamFlash>(0x0016, &[], &mut reply, None),
+            (2, HostAction::EnterDfu)
+        );
     }
 }

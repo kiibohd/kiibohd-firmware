@@ -166,19 +166,22 @@ impl Lighting {
             led.write_rgb(&mut chips, r, g, b);
         }
 
-        // Dedicated top indicator LED2: NumLock / CapsLock / ScrollLock.
-        let (r, g, b) = lock_rgb(self.locks);
-        write_indicator(&mut chips, INDICATOR_TOP_LED2, r, g, b);
+        self.overlay_indicators(&mut chips);
+        chips
+    }
 
-        // Dedicated bottom indicator LED3: subtle cyan when on a non-base layer.
+    /// Overlay dedicated hardware indicator LEDs (`LED2` host lock LEDs, `LED3` active layer)
+    /// on top of either normal effects or an active HID-IO movie frame.
+    pub fn overlay_indicators(&self, chips: &mut [[u8; CHANNELS]; 2]) {
+        let (r, g, b) = lock_rgb(self.locks);
+        write_indicator(chips, INDICATOR_TOP_LED2, r, g, b);
+
         let (lr, lg, lb) = if self.active_layer > 0 {
             (0, 96, 128)
         } else {
             (0, 0, 0)
         };
-        write_indicator(&mut chips, INDICATOR_BOTTOM_LED3, lr, lg, lb);
-
-        chips
+        write_indicator(chips, INDICATOR_BOTTOM_LED3, lr, lg, lb);
     }
 }
 

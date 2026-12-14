@@ -8,11 +8,17 @@
 #![no_std]
 #![no_main]
 
+use kiibohd_atsam4s::hal::pac as sam4_pac;
 #[path = "../../../../../common/sam4s_mpu.rs"]
 mod mpu;
+#[path = "../../../../../common/sam4_dacc.rs"]
+mod sam4_dacc;
 
 use crate::constants::*;
-use keystone_core::board_map::{INDICATOR_BOTTOM_LED3, INDICATOR_TOP_LED2, PhysicalLayout};
+use keystone_core::{
+    audio::AudioEngine,
+    board_map::{INDICATOR_BOTTOM_LED3, INDICATOR_TOP_LED2, PhysicalLayout},
+};
 use keystonetkl::{Pins, kll};
 use kiibohd_atsam4s::{
     self, LayerState, UsbState,
@@ -74,6 +80,8 @@ mod app {
     #[shared]
     struct Shared {
         adc: Option<kiibohd_atsam4s::hall_effect::AdcTransfer<ADC_BUF_SIZE>>,
+        audio: AudioEngine,
+        dacc: sam4_dacc::Sam4DaccAudio,
         hidio_intf: kiibohd_atsam4s::HidioCommandInterface,
         issi: kiibohd_atsam4s::issi_spi::Is31fl3743bAtsam4Dma<
             ISSI_DRIVER_CHIPS,
@@ -101,6 +109,7 @@ mod app {
         kbd_led_consumer: Consumer<'static, kiibohd_usb::LedState, KBD_LED_QUEUE_SIZE>,
         kbd_producer: Producer<'static, kiibohd_usb::KeyState, KBD_QUEUE_SIZE>,
         mouse_producer: Producer<'static, kiibohd_usb::MouseState, MOUSE_QUEUE_SIZE>,
+        prev_pressed: [bool; MSIZE],
         rtt: kiibohd_atsam4s::RealTimeTimer,
         sense_pins: kiibohd_atsam4s::hall_effect::SensePins,
         tcc1: TimerCounterChannel<TC0, Tc1Clock<Enabled>, 1, TCC1_FREQ>,
@@ -279,9 +288,15 @@ mod app {
             true,
         );
 
+        // Initialize SAM4S DACC (PB13) + TC0 Ch2 at 44.1 kHz (muted by default).
+        let mut dacc = sam4_dacc::Sam4DaccAudio::new();
+        dacc.init(MCU_FREQ);
+        let audio = AudioEngine::default();
+
         // Initialize the 1 kHz SysTick monotonic timer
         Systick::start(cx.core.SYST, MCU_FREQ);
         defmt::trace!("Systick (Monotonic) started");
+        let _ = audio_service::spawn();
 
         // Manufacturing test data buffer (ready flag = 0, next strobe = 0)
         let manu_test_data = heapless::Vec::from_slice(&[0, 0]).unwrap();
@@ -289,6 +304,8 @@ mod app {
         (
             Shared {
                 adc: Some(adc.read(cx.local.adc_buf)),
+                audio,
+                dacc,
                 hidio_intf,
                 issi,
                 layer_state,
@@ -311,6 +328,7 @@ mod app {
                 kbd_led_consumer,
                 kbd_producer,
                 mouse_producer,
+                prev_pressed: [false; MSIZE],
                 rtt,
                 sense_pins,
                 tcc1,
@@ -433,7 +451,9 @@ mod app {
         kbd_led_consumer,
         kbd_producer,
         mouse_producer,
+        prev_pressed,
     ], shared = [
+        audio,
         hidio_intf,
         layer_state,
         lock_leds,
@@ -444,6 +464,34 @@ mod app {
         let mut flash = false;
         let mut protocol = None;
         (cx.shared.layer_state, cx.shared.matrix).lock(|layer_state, matrix| {
+            // Detect confirmed physical press/release transitions for built-in DACC audio.
+            cx.shared.audio.lock(|audio| {
+                for (pos, &scan) in SWITCH_REMAP.iter().enumerate() {
+                    if scan == 0 {
+                        continue;
+                    }
+                    let is_down = matrix.state(pos).is_some_and(|st| {
+                        st.ok().is_some_and(|sense| {
+                            sense
+                                .trigger_events::<MAX_PER_KEY_EVENTS>(usize::from(scan), false)
+                                .any(|ev| {
+                                    matches!(
+                                        ev,
+                                        kiibohd_atsam4s::kll_core::TriggerEvent::Switch {
+                                            state: kiibohd_atsam4s::kll_core::trigger::Phro::Press
+                                                | kiibohd_atsam4s::kll_core::trigger::Phro::Hold,
+                                            ..
+                                        }
+                                    )
+                                })
+                        })
+                    });
+                    if is_down != cx.local.prev_pressed[pos] {
+                        cx.local.prev_pressed[pos] = is_down;
+                        audio.trigger_transition(is_down);
+                    }
+                }
+            });
             // Query HID LED Events and track NumLock / CapsLock / ScrollLock.
             (cx.shared.hidio_intf, cx.shared.lock_leds).lock(|hidio_intf, locks| {
                 kiibohd_atsam4s::macro_process_led_events_task(
@@ -538,15 +586,40 @@ mod app {
         });
     }
 
-    /// Controlled bootloader handoff (writes GPBR magic, shuts down ISSI, resets MCU).
-    #[task(priority = 9, local = [backup, debug_led])]
+    /// Controlled bootloader handoff (silences DACC, writes GPBR magic, shuts down ISSI, resets MCU).
+    #[task(priority = 9, local = [backup, debug_led], shared = [audio, dacc])]
     async fn enter_dfu(cx: enter_dfu::Context) {
+        (cx.shared.audio, cx.shared.dacc).lock(|audio, dacc| {
+            audio.set_suspended(true);
+            dacc.silence_now(audio);
+        });
         // Allow host to receive the HID-IO ACK before resetting into DFU.
         Systick::delay(50_u32.millis()).await;
         // Drive PA15 low: puts IS31FL3743B in hardware shutdown and turns on yellow DFU LEDs.
         let _ = cx.local.debug_led.set_low();
         write_bootloader_marker(cx.local.backup, true);
         cortex_m::peripheral::SCB::sys_reset();
+    }
+
+    /// Periodic 2 ms DACC audio service task (keeps 5.8 ms PDC ping-pong buffers fed without underrun).
+    #[task(priority = 6, shared = [audio, dacc, usb_dev])]
+    async fn audio_service(mut cx: audio_service::Context) {
+        loop {
+            let configured = cx
+                .shared
+                .usb_dev
+                .lock(|dev| dev.state() == UsbDeviceState::Configured);
+            (&mut cx.shared.audio, &mut cx.shared.dacc).lock(|audio, dacc| {
+                if configured {
+                    audio.set_suspended(false);
+                    dacc.poll(audio);
+                } else {
+                    audio.set_suspended(true);
+                    dacc.silence_now(audio);
+                }
+            });
+            Systick::delay(2_u32.millis()).await;
+        }
     }
 
     /// ADC Interrupt.
