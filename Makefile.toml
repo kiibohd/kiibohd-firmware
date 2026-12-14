@@ -5,5 +5,6 @@ CARGO_MAKE_WORKSPACE_EMULATION = true
 
 CARGO_MAKE_WORKSPACE_SKIP_MEMBERS = [
     "common/atsam4s",
+    "common/keystone-core",
     "common/xtask",
 ]

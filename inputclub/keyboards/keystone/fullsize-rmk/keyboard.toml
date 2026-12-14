@@ -1,0 +1,3 @@
+[event.action]
+# Subscribe to Vial custom keycodes (DFU, RGB, Audio controls).
+subs = 1
