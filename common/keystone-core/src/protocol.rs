@@ -328,11 +328,11 @@ impl KeystoneHostState {
                 }
                 if let Some(j) = journal {
                     match j.commit(&self.staged) {
-                        Ok(gen) => {
-                            self.generation = gen;
+                        Ok(generation) => {
+                            self.generation = generation;
                             self.active = self.staged.clone();
                             reply[0] = Status::Ok as u8;
-                            reply[1..5].copy_from_slice(&gen.to_le_bytes());
+                            reply[1..5].copy_from_slice(&generation.to_le_bytes());
                             (5, HostAction::ApplySettings)
                         }
                         Err(SettingsError::InvalidData) => {

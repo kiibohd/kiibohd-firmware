@@ -12,12 +12,13 @@
 mod mpu;
 
 use crate::constants::*;
-use keystone_core::board_map::{PhysicalLayout, INDICATOR_BOTTOM_LED3, INDICATOR_TOP_LED2};
-use keystonefs::{kll, Pins};
+use keystone_core::board_map::{INDICATOR_BOTTOM_LED3, INDICATOR_TOP_LED2, PhysicalLayout};
+use keystonefs::{Pins, kll};
 use kiibohd_atsam4s::{
-    self,
+    self, LayerState, UsbState,
     constants::*,
     hal::{
+        InputPin, OutputPin,
         clock::{Enabled, MainClock, SlowClock, Tc0Clock, Tc1Clock},
         gpio::{Output, Pa15, PushPull},
         pac::{GPBR, TC0},
@@ -25,17 +26,14 @@ use kiibohd_atsam4s::{
         prelude::*,
         timer::TimerCounterChannel,
         watchdog::Watchdog,
-        InputPin, OutputPin,
     },
     heapless::{
-        self,
+        self, String,
         spsc::{Consumer, Producer, Queue},
-        String,
     },
     kiibohd_hid_io, kiibohd_usb,
-    kll_core::{hid::Protocol, CapabilityEvent, CapabilityRun},
-    usb::{usb_device::bus::UsbBusAllocator, usb_device::device::UsbDeviceState, UdpBus},
-    LayerState, UsbState,
+    kll_core::{CapabilityEvent, CapabilityRun, hid::Protocol},
+    usb::{UdpBus, usb_device::bus::UsbBusAllocator, usb_device::device::UsbDeviceState},
 };
 use rtic_monotonics::systick::prelude::*;
 
@@ -342,10 +340,10 @@ mod app {
     ])]
     fn tc0(cx: tc0::Context) {
         (cx.shared.adc, cx.shared.tcc0).lock(|adc, tcc0| {
-            if tcc0.clear_interrupt_flags() {
-                if let Some(adc) = adc {
-                    adc.resume();
-                }
+            if tcc0.clear_interrupt_flags()
+                && let Some(adc) = adc
+            {
+                adc.resume();
             }
         });
     }

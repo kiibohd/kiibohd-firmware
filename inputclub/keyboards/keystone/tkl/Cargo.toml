@@ -2,7 +2,7 @@
 name = "keystonetkl"
 version = "0.1.1"
 authors = ["Jacob Alexander <haata@kiibohd.com>"]
-edition = "2021"
+edition = "2024"
 description = "Input Club - Keystone - Tenkeyless analog keyboard firmware"
 keywords = ["arm", "cortex-m", "atsam4", "atsam4s", "atsam4s8b", "hal"]
 categories = ["embedded", "hardware-support", "no-std"]
