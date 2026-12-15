@@ -10,7 +10,7 @@
 pub use kiibohd_diagnostics::*;
 
 use crate::board_map::{
-    KeystoneVariant, FULLSIZE_LEDS, INDICATOR_BOTTOM_LED3, INDICATOR_TOP_LED2, TKL_LEDS,
+    FULLSIZE_LEDS, INDICATOR_BOTTOM_LED3, INDICATOR_TOP_LED2, KeystoneVariant, TKL_LEDS,
 };
 
 const KEYSTONE_INDICATORS: [IndicatorDescriptor; 2] = [

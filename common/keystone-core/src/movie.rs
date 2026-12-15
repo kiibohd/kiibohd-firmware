@@ -9,7 +9,7 @@
 
 pub use kiibohd_movie::*;
 
-use crate::board_map::{KeystoneVariant, FULLSIZE_LEDS, TKL_LEDS};
+use crate::board_map::{FULLSIZE_LEDS, KeystoneVariant, TKL_LEDS};
 
 /// Return verified `kiibohd-movie` capabilities for Keystone Fullsize or TKL.
 pub const fn keystone_capabilities(variant: KeystoneVariant) -> MovieCapabilities {

@@ -1187,7 +1187,7 @@ dependencies = [
 [[package]]
 name = "kiibohd-audio"
 version = "0.1.0"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=c3c92a48a8ed87465e970c61bfb0c68b8faa63ba#c3c92a48a8ed87465e970c61bfb0c68b8faa63ba"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=7000e3a322e90b9a3bb8f45c75f73cc901838379#7000e3a322e90b9a3bb8f45c75f73cc901838379"
 dependencies = [
  "atsam4s8b-pac",
  "defmt 0.3.101",
@@ -1196,7 +1196,7 @@ dependencies = [
 [[package]]
 name = "kiibohd-diagnostics"
 version = "0.1.0"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=c3c92a48a8ed87465e970c61bfb0c68b8faa63ba#c3c92a48a8ed87465e970c61bfb0c68b8faa63ba"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=7000e3a322e90b9a3bb8f45c75f73cc901838379#7000e3a322e90b9a3bb8f45c75f73cc901838379"
 dependencies = [
  "defmt 0.3.101",
 ]
@@ -1210,7 +1210,7 @@ checksum = "bc6039e079ef28436268e130fcfcc5f03b4f8bbcba5d0fdf758d4030e52ef9d1"
 [[package]]
 name = "kiibohd-movie"
 version = "0.1.0"
-source = "git+https://github.com/kiibohd/kiibohd-core?rev=c3c92a48a8ed87465e970c61bfb0c68b8faa63ba#c3c92a48a8ed87465e970c61bfb0c68b8faa63ba"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=7000e3a322e90b9a3bb8f45c75f73cc901838379#7000e3a322e90b9a3bb8f45c75f73cc901838379"
 dependencies = [
  "defmt 0.3.101",
 ]

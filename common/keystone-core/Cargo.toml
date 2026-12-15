@@ -18,6 +18,6 @@ sam4s-dacc = ["kiibohd-audio/sam4s-dacc"]
 [dependencies]
 defmt = { version = "1", optional = true }
 heapless = "0.7"
-kiibohd-audio = { git = "https://github.com/kiibohd/kiibohd-core", rev = "c3c92a48a8ed87465e970c61bfb0c68b8faa63ba" }
-kiibohd-diagnostics = { git = "https://github.com/kiibohd/kiibohd-core", rev = "c3c92a48a8ed87465e970c61bfb0c68b8faa63ba" }
-kiibohd-movie = { git = "https://github.com/kiibohd/kiibohd-core", rev = "c3c92a48a8ed87465e970c61bfb0c68b8faa63ba" }
+kiibohd-audio = { git = "https://github.com/kiibohd/kiibohd-core", rev = "7000e3a322e90b9a3bb8f45c75f73cc901838379" }
+kiibohd-diagnostics = { git = "https://github.com/kiibohd/kiibohd-core", rev = "7000e3a322e90b9a3bb8f45c75f73cc901838379" }
+kiibohd-movie = { git = "https://github.com/kiibohd/kiibohd-core", rev = "7000e3a322e90b9a3bb8f45c75f73cc901838379" }
