@@ -10,15 +10,17 @@
 //! share byte-for-byte identical framing and golden vectors.
 
 use keystone_core::{
+    audio::AudioEngine,
     board_map::{KeystoneVariant, PhysicalLayout},
-    protocol::{HostAction, KeystoneHostState, RuntimeKind, Status},
+    movie::MovieCompositor,
+    protocol::{HostAction, KeystoneHostState, RuntimeKind},
     settings::{KeystoneSettings, SettingsFlash, SettingsJournal},
 };
 pub use kiibohd_hid_io::single_report::{REPORT_DESCRIPTOR, REPORT_SIZE, Report};
 use kiibohd_hid_io::single_report::{Request, reply, sync};
 
 /// Supported HID-IO command IDs advertised via `0x0000` (`SupportedIds`).
-const SUPPORTED_COMMANDS: [u8; 20] = [
+const SUPPORTED_COMMANDS: [u8; 26] = [
     0x00, 0x00, // 0x0000 SupportedIds
     0x01, 0x00, // 0x0001 GetInfo
     0x02, 0x00, // 0x0002 TestPacket
@@ -29,6 +31,9 @@ const SUPPORTED_COMMANDS: [u8; 20] = [
     0x63, 0x00, // 0x0063 AnalogTelemetryControl
     0x65, 0x00, // 0x0065 AudioControl
     0x70, 0x00, // 0x0070 MovieCapabilities
+    0x71, 0x00, // 0x0071 MovieSession
+    0x72, 0x00, // 0x0072 MovieChunk
+    0x73, 0x00, // 0x0073 MoviePresent
 ];
 
 /// Result of handling one incoming 64-byte HID-IO report.
@@ -71,6 +76,9 @@ impl KeystoneHidIo {
     pub fn respond<F: SettingsFlash>(
         &mut self,
         report: &[u8],
+        now_ms: u32,
+        movie: &mut MovieCompositor,
+        audio: Option<&mut AudioEngine>,
         journal: Option<&mut SettingsJournal<F>>,
     ) -> HidIoOutcome {
         let Some(req) = Request::decode(report) else {
@@ -122,26 +130,15 @@ impl KeystoneHidIo {
                 }
             }
             0x0060..=0x0065 => {
-                let (len, act) = self.host.handle(command, data, &mut buf, journal);
+                let (len, act) = self
+                    .host
+                    .handle_with_audio(command, data, &mut buf, audio, journal);
                 action = act;
                 &buf[..len]
             }
-            0x0070 => {
-                // MovieCapabilities (v1): full-key RGB8 topology, 60 FPS max, 48 B chunk max
-                if data.first().copied() != Some(1) {
-                    buf[0] = Status::UnsupportedVersion as u8;
-                    buf[1] = 1;
-                    &buf[..2]
-                } else {
-                    buf[0] = Status::Ok as u8;
-                    buf[1] = 1; // protocol version
-                    buf[2] = 1; // RgbMatrix topology
-                    buf[3] = 1; // Rgb8 pixel format
-                    buf[4..6].copy_from_slice(&self.host.variant.max_scancode().to_le_bytes());
-                    buf[6] = 60; // max fps
-                    buf[7] = 48; // max chunk payload bytes
-                    &buf[..8]
-                }
+            0x0070..=0x0073 => {
+                let len = movie.handle(command, data, now_ms, &mut buf);
+                &buf[..len]
             }
             _ => {
                 ack = false;
@@ -204,6 +201,9 @@ mod tests {
 
     #[test]
     fn capabilities_and_dfu_follow_hid_io_wire_contract() {
+        use keystone_core::movie::keystone_capabilities;
+        let mut movie = MovieCompositor::new(keystone_capabilities(KeystoneVariant::Fullsize));
+        let mut audio = AudioEngine::default();
         let mut hidio = KeystoneHidIo::new(
             "Keystone FS",
             "0.1.0",
@@ -215,25 +215,60 @@ mod tests {
         );
 
         // 0x0060 AnalogCapabilities v1
-        let out = hidio.respond::<DummyFlash>(&[0x00, 3, 0x60, 0x00, 0x01], None);
+        let out = hidio.respond::<DummyFlash>(
+            &[0x00, 3, 0x60, 0x00, 0x01],
+            0,
+            &mut movie,
+            Some(&mut audio),
+            None,
+        );
         let rep = out.report.unwrap();
         assert_eq!(rep[0], 0x20); // ACK
         assert_eq!(rep[1], 26); // 2 byte ID + 24 byte payload
         assert_eq!(&rep[2..4], &[0x60, 0x00]);
         let expected: [u8; 24] = [
             0x00, 0x01, 0x01, 0x01, 0x00, 0x02, 0x01, 0x00, 0x73, 0x00, 0xa0, 0x0f, 0x28, 0x00,
-            0x0c, 0x04, 0xff, 0x01, 0x00, 0x00, 0x26, 0x00, 0x00, 0x00,
+            0x0c, 0x04, 0xff, 0x03, 0x00, 0x00, 0x26, 0x00, 0x00, 0x00,
         ];
         assert_eq!(&rep[4..28], &expected);
 
+        // 0x0065 StreamStart + StreamChunk over HID-IO
+        let rate = 11_025u16.to_le_bytes();
+        let start = hidio.respond::<DummyFlash>(
+            &[0x00, 8, 0x65, 0x00, 1, 0x04, rate[0], rate[1], 1, 200],
+            0,
+            &mut movie,
+            Some(&mut audio),
+            None,
+        );
+        assert_eq!(start.report.unwrap()[4], 0x00);
+        let chunk = hidio.respond::<DummyFlash>(
+            &[0x00, 8, 0x65, 0x00, 1, 0x05, 128, 200, 220, 180],
+            0,
+            &mut movie,
+            Some(&mut audio),
+            None,
+        );
+        let crep = chunk.report.unwrap();
+        assert_eq!(crep[4], 0x00);
+        assert_eq!(u16::from_le_bytes([crep[5], crep[6]]), 4);
+
         // 0x0016 FlashMode
-        let dfu = hidio.respond::<DummyFlash>(&[0x00, 2, 0x16, 0x00], None);
+        let dfu = hidio.respond::<DummyFlash>(
+            &[0x00, 2, 0x16, 0x00],
+            0,
+            &mut movie,
+            Some(&mut audio),
+            None,
+        );
         assert_eq!(dfu.action, HostAction::EnterDfu);
         assert_eq!(dfu.report.unwrap()[0], 0x20);
     }
 
     #[test]
     fn telemetry_subscription_builds_valid_64_byte_frame() {
+        use keystone_core::{movie::keystone_capabilities, protocol::Status};
+        let mut movie = MovieCompositor::new(keystone_capabilities(KeystoneVariant::Tkl));
         let mut hidio = KeystoneHidIo::new(
             "Keystone TKL",
             "0.1.0",
@@ -244,7 +279,13 @@ mod tests {
             0,
         );
         // Subscribe to S1 and S2
-        let sub = hidio.respond::<DummyFlash>(&[0x00, 8, 0x63, 0x00, 1, 2, 1, 0, 2, 0], None);
+        let sub = hidio.respond::<DummyFlash>(
+            &[0x00, 8, 0x63, 0x00, 1, 2, 1, 0, 2, 0],
+            0,
+            &mut movie,
+            None,
+            None,
+        );
         assert_eq!(sub.report.unwrap()[4], Status::Ok as u8);
 
         let pkt = hidio.build_telemetry_report(500, |sw| sw * 500).unwrap();

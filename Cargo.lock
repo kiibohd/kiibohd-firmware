@@ -1098,6 +1098,9 @@ version = "0.1.0"
 dependencies = [
  "defmt 1.2.0",
  "heapless 0.7.17",
+ "kiibohd-audio",
+ "kiibohd-diagnostics",
+ "kiibohd-movie",
 ]
 
 [[package]]
@@ -1157,6 +1160,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiibohd-audio"
+version = "0.1.0"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=27a439071e20835666f658372199f78d73e6b751#27a439071e20835666f658372199f78d73e6b751"
+dependencies = [
+ "atsam4s8b-pac",
+ "defmt 0.3.101",
+]
+
+[[package]]
+name = "kiibohd-diagnostics"
+version = "0.1.0"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=27a439071e20835666f658372199f78d73e6b751#27a439071e20835666f658372199f78d73e6b751"
+dependencies = [
+ "defmt 0.3.101",
+]
+
+[[package]]
 name = "kiibohd-hall-effect"
 version = "0.2.1"
 source = "git+https://github.com/kiibohd/kiibohd-core?rev=2c5a8898989d1ce486e0bfd515e2b402c2bff9e0#2c5a8898989d1ce486e0bfd515e2b402c2bff9e0"
@@ -1203,6 +1223,14 @@ dependencies = [
  "embedded-hal 0.2.7",
  "heapless 0.7.17",
  "kll-core",
+]
+
+[[package]]
+name = "kiibohd-movie"
+version = "0.1.0"
+source = "git+https://github.com/kiibohd/kiibohd-core?rev=27a439071e20835666f658372199f78d73e6b751#27a439071e20835666f658372199f78d73e6b751"
+dependencies = [
+ "defmt 0.3.101",
 ]
 
 [[package]]

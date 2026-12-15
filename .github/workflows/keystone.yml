@@ -1,0 +1,120 @@
+name: Keystone RTIC & RMK
+
+on:
+  push:
+    paths:
+      - 'common/atsam4s/**'
+      - 'common/keystone-core/**'
+      - 'common/memory/atsam4s8b_keystone.x'
+      - 'common/sam4s_mpu.rs'
+      - 'inputclub/keyboards/keystone/**'
+      - 'tools/qualify_keystone.py'
+      - 'tools/test_qualify_keystone.py'
+      - 'tools/movie_player.py'
+      - 'tools/test_movie_player.py'
+      - '.github/workflows/keystone.yml'
+  pull_request:
+    paths:
+      - 'common/atsam4s/**'
+      - 'common/keystone-core/**'
+      - 'common/memory/atsam4s8b_keystone.x'
+      - 'common/sam4s_mpu.rs'
+      - 'inputclub/keyboards/keystone/**'
+      - 'tools/qualify_keystone.py'
+      - 'tools/test_qualify_keystone.py'
+      - 'tools/movie_player.py'
+      - 'tools/test_movie_player.py'
+      - '.github/workflows/keystone.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  host-and-coverage:
+    name: Host Tests & Coverage (>=80%)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: x86_64-unknown-linux-gnu
+          components: llvm-tools-preview
+      - name: Run keystone-core tests with LLVM coverage gate (>=80% lines)
+        run: |
+          mkdir -p target/cov
+          RUSTFLAGS="-C instrument-coverage" \
+            LLVM_PROFILE_FILE="$PWD/target/cov/keystone-%p-%m.profraw" \
+            cargo test --locked --lib -p keystone-core --target x86_64-unknown-linux-gnu --target-dir target/cov/build
+          LLVM_BIN=$(dirname "$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | awk '/host:/ {print $2}')/bin/llvm-profdata")
+          "$LLVM_BIN/llvm-profdata" merge -sparse target/cov/*.profraw -o target/cov/keystone.profdata
+          BIN=$(find target/cov/build/x86_64-unknown-linux-gnu/debug -maxdepth 6 -type f -executable -name 'keystone_core-*' | head -n 1)
+          "$LLVM_BIN/llvm-cov" report --instr-profile=target/cov/keystone.profdata "$BIN" \
+            --ignore-filename-regex='/.cargo/|/rustc/' | tee target/cov/report.txt
+          PCT=$(awk '/^TOTAL/ { gsub(/%/, "", $10); print $10 }' target/cov/report.txt)
+          echo "keystone-core line coverage: ${PCT}%"
+          awk -v pct="$PCT" 'BEGIN { if (pct + 0 < 80.0) { exit 1 } }'
+      - name: Run Keystone RMK host unit tests
+        run: |
+          (cd inputclub/keyboards/keystone/fullsize-rmk && cargo test --locked --lib --no-default-features)
+          (cd inputclub/keyboards/keystone/tkl-rmk && cargo test --locked --lib --no-default-features)
+      - name: Run Python qualification and movie player tests
+        run: |
+          PYTHONPATH=tools python3 -m unittest discover -s tools -p 'test_qualify_*.py' -v
+          PYTHONPATH=tools python3 -m unittest discover -s tools -p 'test_movie_player.py' -v
+
+  firmware-builds:
+    name: Firmware Cross-Builds & Size Budgets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: thumbv7em-none-eabi
+          components: llvm-tools-preview
+      - uses: cargo-bins/cargo-binstall@v1.29.0
+      - run: cargo binstall --no-confirm flip-link
+      - name: Build Keystone RTIC Fullsize & TKL (stock + intent-demo)
+        run: |
+          keystone=inputclub/keyboards/keystone
+          intent_map=$(mktemp)
+          trap 'rm -f "$intent_map"' EXIT
+          for variant in fullsize tkl; do
+            cargo build --locked --release --target thumbv7em-none-eabi \
+              --config common/cargo/config_atsam4s8b.toml --manifest-path "$keystone/$variant/Cargo.toml"
+            sed -e '/^S1 : U"Esc";$/d' -e '/^S13 : U"F12";$/d' "$keystone/$variant/scancode_map.kll" > "$intent_map"
+            cat "$keystone/intent-demo.kll" >> "$intent_map"
+            KLL_BASEMAP="$intent_map" cargo build --locked --release --target thumbv7em-none-eabi \
+              --config common/cargo/config_atsam4s8b.toml --manifest-path "$keystone/$variant/Cargo.toml"
+          done
+      - name: Build Keystone RMK Fullsize & TKL
+        run: |
+          (cd inputclub/keyboards/keystone/fullsize-rmk && cargo build --locked --release --target thumbv7em-none-eabi)
+          (cd inputclub/keyboards/keystone/tkl-rmk && cargo build --locked --release --target thumbv7em-none-eabi)
+      - name: Enforce 464 KiB Flash and 128 KiB RAM budgets
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          MAX_FLASH = 464 * 1024
+          MAX_RAM = 128 * 1024
+          bins = [
+              "target/thumbv7em-none-eabi/release/keystonefs",
+              "target/thumbv7em-none-eabi/release/keystonetkl",
+              "inputclub/keyboards/keystone/fullsize-rmk/target/thumbv7em-none-eabi/release/keystone-fullsize-rmk",
+              "inputclub/keyboards/keystone/tkl-rmk/target/thumbv7em-none-eabi/release/keystone-tkl-rmk",
+          ]
+          out = subprocess.check_output(["size", *bins], text=True)
+          print(out)
+          for line in out.splitlines()[1:]:
+              parts = line.split()
+              text, data, bss = int(parts[0]), int(parts[1]), int(parts[2])
+              flash = text + data
+              ram = data + bss
+              if flash > MAX_FLASH or ram > MAX_RAM:
+                  sys.exit(f"Budget exceeded for {parts[-1]}: flash={flash}B ram={ram}B")
+          PY
