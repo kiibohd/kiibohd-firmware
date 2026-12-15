@@ -40,9 +40,14 @@ TOPOLOGY_RGB_MATRIX = 1
 TOPOLOGY_ZONE_RGB = 2
 TOPOLOGY_MONO_MATRIX = 3
 TOPOLOGY_GLOBAL_DIMMING = 4
+TOPOLOGY_MONO_LCD = 5
 
 FMT_RGB8 = 1
 FMT_MONO8 = 2
+FMT_MONO_1BIT_PAGE = 5
+
+BL_FMT_RGB8 = 1
+BL_FMT_RGB16 = 2
 
 
 @dataclass(frozen=True)
@@ -52,10 +57,22 @@ class DeviceMovieCaps:
     pixel_count: int
     max_fps: int
     max_chunk_bytes: int
+    backlight_color_bits: int = 0
 
 
 def rgb_to_luma(r: int, g: int, b: int) -> int:
     return (r * 77 + g * 150 + b * 29) >> 8
+
+
+def average_rgb(grid: Sequence[Tuple[int, int, int]]) -> Tuple[int, int, int]:
+    if not grid:
+        return (0, 0, 0)
+    n = len(grid)
+    return (
+        sum(p[0] for p in grid) // n,
+        sum(p[1] for p in grid) // n,
+        sum(p[2] for p in grid) // n,
+    )
 
 
 def resample_grid_to_pixels(
@@ -71,6 +88,22 @@ def resample_grid_to_pixels(
     out = bytearray()
     if pixel_count <= 0:
         return b""
+    if pixel_format == FMT_MONO_1BIT_PAGE:
+        # Pack into 4 horizontal ST7565R pages x (pixel_count // 4) columns using 2x2 Bayer dithering.
+        bayer = ((64, 192), (160, 96))
+        width = max(1, pixel_count // 4)
+        for page in range(4):
+            for x in range(width):
+                sx = min(src_w - 1, (x * src_w) // width)
+                col_byte = 0
+                for bit in range(8):
+                    y = page * 8 + bit
+                    sy = min(src_h - 1, (y * src_h) // 32)
+                    r, g, b = grid[sy * src_w + sx]
+                    if rgb_to_luma(r, g, b) >= bayer[y & 1][x & 1]:
+                        col_byte |= 1 << bit
+                out.append(col_byte)
+        return bytes(out[:pixel_count])
     # Approximate keyboard aspect ratio (~6 rows) for logical mapping when per-key coords aren't supplied
     dst_rows = 6 if pixel_count >= 48 else 1
     dst_cols = max(1, (pixel_count + dst_rows - 1) // dst_rows)
@@ -140,14 +173,18 @@ class SimulatedMovieTransport(MovieTransport):
         pixel_count: int = 115,
         max_fps: int = 60,
         max_chunk_bytes: int = 48,
+        backlight_color_bits: int = 0,
     ):
-        self.caps = DeviceMovieCaps(topology, pixel_format, pixel_count, max_fps, max_chunk_bytes)
+        self.caps = DeviceMovieCaps(
+            topology, pixel_format, pixel_count, max_fps, max_chunk_bytes, backlight_color_bits
+        )
         self.active = False
         self.session_id = 0
         self.brightness_cap = 255
         self.staging_frame_id: Optional[int] = None
         self.staging: bytearray = bytearray()
         self.presented_frames: List[Tuple[int, bytes]] = []
+        self.presented_backlights: List[Optional[Tuple[int, int, int]]] = []
         self.stop_count = 0
         self.chunk_count = 0
 
@@ -156,7 +193,7 @@ class SimulatedMovieTransport(MovieTransport):
             if not payload or payload[0] != MOVIE_PROTO_VERSION:
                 return bytes([1, MOVIE_PROTO_VERSION])
             return struct.pack(
-                "<BBBBHBB",
+                "<BBBBHBBB",
                 0,
                 MOVIE_PROTO_VERSION,
                 self.caps.topology,
@@ -164,6 +201,7 @@ class SimulatedMovieTransport(MovieTransport):
                 self.caps.pixel_count,
                 self.caps.max_fps,
                 self.caps.max_chunk_bytes,
+                self.caps.backlight_color_bits,
             )
         if cmd_id == CMD_MOVIE_SESSION:
             op = payload[1]
@@ -171,7 +209,7 @@ class SimulatedMovieTransport(MovieTransport):
                 self.session_id += 1
                 self.active = True
                 self.brightness_cap = payload[4] if len(payload) > 4 else 255
-                bpp = 1 if self.caps.pixel_format == FMT_MONO8 else 3
+                bpp = 1 if self.caps.pixel_format in (FMT_MONO8, FMT_MONO_1BIT_PAGE) else 3
                 self.staging = bytearray(self.caps.pixel_count * bpp)
                 self.staging_frame_id = None
                 return struct.pack("<BH", 0, self.session_id)
@@ -189,7 +227,7 @@ class SimulatedMovieTransport(MovieTransport):
             sid, fid, start, count, fmt = struct.unpack_from("<HHHBB", payload, 1)
             if not self.active or sid != self.session_id:
                 return bytes([2])
-            bpp = 1 if fmt == FMT_MONO8 else 3
+            bpp = 1 if fmt in (FMT_MONO8, FMT_MONO_1BIT_PAGE) else 3
             data = payload[9 : 9 + count * bpp]
             if start + count > self.caps.pixel_count or len(data) != count * bpp:
                 return bytes([3])
@@ -201,7 +239,17 @@ class SimulatedMovieTransport(MovieTransport):
             sid, fid = struct.unpack_from("<HH", payload, 1)
             if not self.active or sid != self.session_id or self.staging_frame_id != fid:
                 return bytes([2])
+            bl_color: Optional[Tuple[int, int, int]] = None
+            if len(payload) > 5:
+                bl_fmt = payload[5]
+                if bl_fmt == BL_FMT_RGB8 and len(payload) >= 9:
+                    bl_color = (payload[6] * 257, payload[7] * 257, payload[8] * 257)
+                elif bl_fmt == BL_FMT_RGB16 and len(payload) >= 12:
+                    bl_color = struct.unpack_from("<HHH", payload, 6)
+                else:
+                    return bytes([2])
             self.presented_frames.append((fid, bytes(self.staging)))
+            self.presented_backlights.append(bl_color)
             return bytes([0])
         return bytes([5])
 
@@ -211,7 +259,8 @@ def query_capabilities(transport: MovieTransport) -> DeviceMovieCaps:
     if len(rep) < 8 or rep[0] != 0:
         raise RuntimeError(f"0x0070 MovieCapabilities failed: {rep.hex()}")
     _, _, topo, fmt, px_count, max_fps, max_chunk = struct.unpack_from("<BBBBHBB", rep, 0)
-    return DeviceMovieCaps(topo, fmt, px_count, max_fps, max_chunk)
+    bl_bits = rep[8] if len(rep) >= 9 else 0
+    return DeviceMovieCaps(topo, fmt, px_count, max_fps, max_chunk, bl_bits)
 
 
 def stream_movie(
@@ -230,7 +279,7 @@ def stream_movie(
     """Stream logical RGB frames to a HID-IO device with guaranteed Stop cleanup."""
     caps = query_capabilities(transport)
     eff_fps = max(1.0, min(float(fps), float(caps.max_fps)))
-    bpp = 1 if caps.pixel_format == FMT_MONO8 else 3
+    bpp = 1 if caps.pixel_format in (FMT_MONO8, FMT_MONO_1BIT_PAGE) else 3
     # Fit 9-byte chunk header + pixel payload inside 60-byte single-report HID-IO limit
     max_data = min(caps.max_chunk_bytes, 60 - 9)
     px_per_chunk = max(1, max_data // bpp)
@@ -274,9 +323,14 @@ def stream_movie(
                 if not rep or rep[0] != 0:
                     raise RuntimeError(f"0x0072 Chunk failed at frame {fid} start {px_start}: {rep.hex()}")
                 sent_chunks += 1
-            pres = transport.transact(
-                CMD_MOVIE_PRESENT, struct.pack("<BHH", MOVIE_PROTO_VERSION, sid, fid)
-            )
+            pres_payload = struct.pack("<BHH", MOVIE_PROTO_VERSION, sid, fid)
+            if caps.backlight_color_bits == 48:
+                ar, ag, ab = average_rgb(grid)
+                pres_payload += struct.pack("<BHHH", BL_FMT_RGB16, ar * 257, ag * 257, ab * 257)
+            elif caps.backlight_color_bits == 24:
+                ar, ag, ab = average_rgb(grid)
+                pres_payload += struct.pack("<BBBB", BL_FMT_RGB8, ar, ag, ab)
+            pres = transport.transact(CMD_MOVIE_PRESENT, pres_payload)
             if not pres or pres[0] != 0:
                 raise RuntimeError(f"0x0073 Present failed at frame {fid}: {pres.hex()}")
             sent_frames += 1
@@ -357,7 +411,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     dst = parser.add_mutually_exclusive_group(required=True)
     dst.add_argument("--hidraw", help="Live Linux hidraw device path (e.g. /dev/hidraw12)")
     dst.add_argument("--simulate", action="store_true", help="Run against in-memory simulated device")
-    parser.add_argument("--topology", choices=("rgb", "mono", "zone", "global"), default="rgb")
+    parser.add_argument("--topology", choices=("rgb", "mono", "zone", "global", "lcd"), default="rgb")
     parser.add_argument("--pixels", type=int, default=115)
     parser.add_argument("--brightness", type=int, default=200)
     parser.add_argument("--fps", type=float, default=None)
@@ -366,14 +420,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.simulate:
         topo_map = {
-            "rgb": (TOPOLOGY_RGB_MATRIX, FMT_RGB8),
-            "mono": (TOPOLOGY_MONO_MATRIX, FMT_MONO8),
-            "zone": (TOPOLOGY_ZONE_RGB, FMT_RGB8),
-            "global": (TOPOLOGY_GLOBAL_DIMMING, FMT_MONO8),
+            "rgb": (TOPOLOGY_RGB_MATRIX, FMT_RGB8, args.pixels, 0),
+            "mono": (TOPOLOGY_MONO_MATRIX, FMT_MONO8, args.pixels, 0),
+            "zone": (TOPOLOGY_ZONE_RGB, FMT_RGB8, args.pixels, 0),
+            "global": (TOPOLOGY_GLOBAL_DIMMING, FMT_MONO8, args.pixels, 0),
+            "lcd": (TOPOLOGY_MONO_LCD, FMT_MONO_1BIT_PAGE, 512, 48),
         }
-        topo, fmt = topo_map[args.topology]
+        topo, fmt, px_count, bl_bits = topo_map[args.topology]
         transport: MovieTransport = SimulatedMovieTransport(
-            topology=topo, pixel_format=fmt, pixel_count=args.pixels
+            topology=topo,
+            pixel_format=fmt,
+            pixel_count=px_count,
+            backlight_color_bits=bl_bits,
         )
     else:
         transport = HidrawTransport(args.hidraw)

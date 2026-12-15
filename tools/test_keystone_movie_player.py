@@ -55,6 +55,22 @@ class TestKeystoneMoviePlayer(unittest.TestCase):
         self.assertFalse(sim.active)
         self.assertEqual(sim.stop_count, 1)
 
+    def test_ergodox_lcd_streams_1bit_pages_with_per_frame_rgb16_backlight(self):
+        sim = mp.SimulatedMovieTransport(
+            topology=mp.TOPOLOGY_MONO_LCD,
+            pixel_format=mp.FMT_MONO_1BIT_PAGE,
+            pixel_count=512,
+            max_fps=30,
+            backlight_color_bits=48,
+        )
+        frames = [[(255, 0, 0)] * 48, [(0, 128, 255)] * 48]
+        res = mp.stream_movie(sim, frames, 12, 4, 30, pace=False)
+        self.assertEqual(res["frames_sent"], 2)
+        self.assertEqual(len(sim.presented_frames[0][1]), 512)
+        self.assertEqual(sim.presented_backlights[0], (255 * 257, 0, 0))
+        self.assertEqual(sim.presented_backlights[1], (0, 128 * 257, 255 * 257))
+        self.assertFalse(sim.active)
+
 
 if __name__ == "__main__":
     unittest.main()

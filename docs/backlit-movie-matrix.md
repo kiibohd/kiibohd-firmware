@@ -39,7 +39,7 @@ for the HID-IO movie protocol (`0x0070 MovieCapabilities`, `0x0071 MovieSession`
 | **Input Club WhiteFox** | RTIC / RMK | MK20DX256 | IS31FL3731 I2C (`MonoMatrix`) | `Mono8` | 68 keys | Supported (RTIC) | `kiibohd-movie` (`KeyboardMovieTarget::WhiteFox`) | Core crate profile & tests passing (MK20 target) |
 | **Infinity 60% LED** | RTIC / RMK | MK20DX256 | IS31FL3731 I2C (`MonoMatrix`) | `Mono8` | 61 keys | Supported (RTIC) | `kiibohd-movie` (`KeyboardMovieTarget::Infinity60Led`) | Core crate profile & tests passing (MK20 target) |
 | **Infinity ErgoDox (Switch LEDs)** | RTIC / RMK | MK20DX256 | IS31FL3731 I2C (`MonoMatrix`) | `Mono8` | 38 keys / half | N/A | `kiibohd-movie` (`KeyboardMovieTarget::InfinityErgoDoxBacklight`) | Core crate profile & tests passing (MK20 target) |
-| **Infinity ErgoDox (ST7565R LCDs)** | RTIC / RMK | MK20DX256 | ST7565R SPI (`MonoLcd`) + RGB LCD backlight (`ZoneRgb`) | `Mono1BitPage` (5) / `Rgb8` | 128×32 (512 B) / half or 256×32 (1024 B) dual + 1 RGB zone | N/A | `kiibohd-movie` (`St7565LcdCompositor` + `InfinityErgoDoxLcd*`) | Core crate page compositor & 2×2 Bayer dithering tested |
+| **Infinity ErgoDox (ST7565R LCDs)** | RTIC / RMK | MK20DX256 | ST7565R SPI (`MonoLcd`) + 3×16-bit FTM0 RGB LCD backlight | `Mono1BitPage` (5) + per-frame `Rgb16` (48-bit) / `Rgb8` (24-bit) on `0x0073` | 128×32 (512 B) / half or 256×32 (1024 B) dual + per-frame RGB16 backlight | N/A | `kiibohd-movie` (`St7565LcdCompositor` + `LcdBacklightColor`) | Core crate page compositor, 2×2 Bayer dithering, and atomic per-frame RGB8/RGB16/DualRGB16 backlight tested |
 
 ## Host Movie Player
 
