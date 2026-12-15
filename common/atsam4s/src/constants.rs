@@ -48,7 +48,7 @@ pub const DEFAULT_DEACTIVATION_DIST: i16 = 123;
 pub const DEFAULT_ADC_ANALYSIS_MODE: SensorMode =
     SensorMode::LowLatency(&SILO_ATSAM4S_LC605_GAIN_4X);
 #[cfg(feature = "hall-effect")]
-pub const DEFAULT_ADC_CLOCK: AdcClock = AdcClock::Mhz30;
+pub const DEFAULT_ADC_CLOCK: AdcClock = AdcClock::Mhz20;
 
 pub const INVERT_STROBE: bool = true; // P-Mosfets need to be inverted
 pub const ISSI_DRIVER_CHANNELS: usize = 198;

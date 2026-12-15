@@ -203,7 +203,7 @@ pub fn init<const CSIZE: usize, const RSIZE: usize, const MSIZE: usize>(
     tcc0.clock_input(TCC0_DIV);
 
     // Setup default analysis mode
-    let mut adc = set_analysis_mode::<RSIZE>(mode, DEFAULT_ADC_CLOCK, adc, tcc0, sense_pins);
+    let mut adc = set_analysis_mode::<CSIZE>(mode, DEFAULT_ADC_CLOCK, adc, tcc0, sense_pins);
 
     // Finalize ADC setup
     adc.enable_rxbuff_interrupt();
@@ -217,7 +217,7 @@ pub fn init<const CSIZE: usize, const RSIZE: usize, const MSIZE: usize>(
 }
 
 /// Configures ADC + timer according to the analysis mode and sample rate
-pub fn set_analysis_mode<const RSIZE: usize>(
+pub fn set_analysis_mode<const CSIZE: usize>(
     mode: SensorMode,
     adc_clock: AdcClock,
     adc: hal::adc::Adc,
@@ -241,19 +241,19 @@ pub fn set_analysis_mode<const RSIZE: usize>(
             (
                 SingleEndedGain::Gain2x,
                 true,
-                5000_u32.micros() / RSIZE as u32,
+                5000_u32.micros() / CSIZE as u32,
             )
         }
         // Configures ADC to be optimized for Input Club Silo switches and low latency
         SensorMode::LowLatency(_) => {
             defmt::debug!("ADC Low Latency mode");
-            // Absolute minimum latency is 1 ms / total number of columns (RSIZE)
+            // Absolute minimum latency is 1 ms / total number of columns (CSIZE)
             // Consistency will be negatively affected if key polling rate doesn't match
             // the USB polling rate for USB 2.0 FS.
             (
                 SingleEndedGain::Gain4x,
                 true,
-                1000_u32.micros() / RSIZE as u32,
+                1000_u32.micros() / CSIZE as u32,
             )
         }
         // Configures ADC to be optimized for Input Club Silo switches
@@ -265,7 +265,7 @@ pub fn set_analysis_mode<const RSIZE: usize>(
             (
                 SingleEndedGain::Gain4x,
                 true,
-                2000_u32.micros() / RSIZE as u32,
+                2000_u32.micros() / CSIZE as u32,
             )
         }
     };
@@ -299,7 +299,7 @@ pub fn set_analysis_mode<const RSIZE: usize>(
 fn adc_12mhz(mut adc: hal::adc::Adc) -> hal::adc::Adc {
     defmt::info!("ADC set to 12 MHz");
 
-    adc.prescaler(1); // 12 MHz from 120 MHz
+    adc.prescaler(4); // 12 MHz from 120 MHz: MCK / ((PRESCAL + 1) * 2)
 
     // Startup time
     //     Startup time = 512 / 12MHz = 42.6 us
@@ -430,17 +430,15 @@ pub fn adc_irq<
     let (buf, adc) = adc_pdc.take().unwrap().wait();
 
     // Manufacturing test data
-    // Used to accumulate ADC data for manufacturing tests
+    // Used to accumulate ADC data for manufacturing tests (2 bytes raw + 2 bytes offset per row)
+    let collect_manu_test_data =
+        collect_manu_test_data && manu_test_data.len() + 2 + RSIZE * 4 <= manu_test_data.capacity();
     if collect_manu_test_data {
-        manu_test_data.push(strobe as u8).unwrap(); // Current strobe in buffer
-        manu_test_data.push(RSIZE as u8).unwrap(); // Size of buffer
-                                                   // Extend the array for 6 (RSIZE) samples (each row)
-                                                   // Each sample is u16 so this needs to be converted to be split
-                                                   // This is necessary as samples may arrive out of order
-                                                   // Use a value larger than 12-bits to indicate we didn't get a sample
-        manu_test_data
-            .resize(manu_test_data.len() + RSIZE * 2, 0xFF)
-            .unwrap();
+        let _ = manu_test_data.push(strobe as u8); // Current strobe in buffer
+        let _ = manu_test_data.push(RSIZE as u8); // Size of buffer
+                                                  // Extend the array for RSIZE entries of (raw u16, offset u16).
+                                                  // Use 0xFF (larger than 12-bit) to mark missing samples.
+        let _ = manu_test_data.resize(manu_test_data.len() + RSIZE * 4, 0xFF);
     }
 
     // Process retrieved ADC buffer
@@ -474,24 +472,21 @@ pub fn adc_irq<
             _ => continue,
         } as usize;
 
-        // Lookup switch index and record sample
-        let index = row * CSIZE + strobe;
+        // Lookup switch index (column-major to match board SWITCH_REMAP layout) and record sample
+        let index = strobe * RSIZE + row;
         match matrix.record::<IDLE_LIMIT>(index, sample) {
             Ok(val) => {
                 // If sample is valid and sensor is calibrated, pass to the next stage.
                 if let Some(sense) = val {
                     // Store data for manufacturing test results
                     if collect_manu_test_data {
-                        // First, set the raw sensor value
-                        let data_pos = manu_test_data.len() - RSIZE * 2 * 2;
-                        for (i, byte) in sense.data().value().to_le_bytes().iter().enumerate() {
-                            manu_test_data[data_pos + i + row * 2] = *byte;
-                        }
-                        // Next, set the calibrated offset
-                        let data_pos = manu_test_data.len() - RSIZE * 2 * 2 + 2;
-                        for (i, byte) in sense.raw_offset().to_le_bytes().iter().enumerate() {
-                            manu_test_data[data_pos + i + row * 2] = *byte;
-                        }
+                        let base_pos = manu_test_data.len() - RSIZE * 4 + row * 4;
+                        let raw_bytes = sense.data().value().to_le_bytes();
+                        let offset_bytes = sense.raw_offset().to_le_bytes();
+                        manu_test_data[base_pos] = raw_bytes[0];
+                        manu_test_data[base_pos + 1] = raw_bytes[1];
+                        manu_test_data[base_pos + 2] = offset_bytes[0];
+                        manu_test_data[base_pos + 3] = offset_bytes[1];
                     }
 
                     let scan = u16::from(switch_remap[index]);
@@ -550,7 +545,7 @@ pub fn adc_irq<
         manu_test_data[1] = strobe as u8;
 
         // Buffer is ready to send via hidio (full)
-        if manu_test_data.len() + RSIZE * 2 + 2 >= manu_test_data.capacity() {
+        if manu_test_data.len() + RSIZE * 4 + 2 >= manu_test_data.capacity() {
             manu_test_data[0] = 1; // Set buffer ready
         }
     }
@@ -562,7 +557,7 @@ pub fn adc_irq<
         .hall_effect_mode_switch
         .is_some()
     {
-        set_analysis_mode::<RSIZE>(
+        set_analysis_mode::<CSIZE>(
             hidio_intf
                 .mut_interface()
                 .manufacturing_config
