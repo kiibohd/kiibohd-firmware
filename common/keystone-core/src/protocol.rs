@@ -34,6 +34,7 @@ pub enum Status {
     NotSupported = 0x05,
     Busy = 0x06,
     StorageError = 0x07,
+    InvalidSession = 0x08,
 }
 
 pub mod flags {
@@ -46,7 +47,21 @@ pub mod flags {
     pub const RGB_MOVIES: u32 = 1 << 6;
     pub const SIGNED_DFU_HANDOFF: u32 = 1 << 7;
     pub const VIAL_DYNAMIC_KEYMAP: u32 = 1 << 8;
+    pub const AUDIO_HOST_STREAM: u32 = 1 << 9;
 }
+
+/// `0x0065` Audio control and host-streamed PCM subcommands.
+pub mod audio_subcmd {
+    pub const GET_STATE: u8 = 0x01;
+    pub const SET_CONFIG: u8 = 0x02;
+    pub const PREVIEW: u8 = 0x03;
+    pub const STREAM_START: u8 = 0x04;
+    pub const STREAM_CHUNK: u8 = 0x05;
+    pub const STREAM_STOP: u8 = 0x06;
+    pub const STREAM_STATUS: u8 = 0x07;
+}
+
+pub const MAX_AUDIO_STREAM_CHUNK_BYTES: usize = 48;
 
 /// Actions requested of the runtime (RTIC or RMK) by a processed HID-IO command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,7 +133,7 @@ impl KeystoneHostState {
             | flags::RGB_MOVIES
             | flags::SIGNED_DFU_HANDOFF;
         if self.audio_populated {
-            f |= flags::AUDIO_SOUNDS;
+            f |= flags::AUDIO_SOUNDS | flags::AUDIO_HOST_STREAM;
         }
         if self.runtime == RuntimeKind::Rmk {
             f |= flags::VIAL_DYNAMIC_KEYMAP;
@@ -134,12 +149,25 @@ impl KeystoneHostState {
         reply: &mut [u8],
         journal: Option<&mut SettingsJournal<F>>,
     ) -> (usize, HostAction) {
+        self.handle_with_audio(cmd_id, payload, reply, None, journal)
+    }
+
+    /// Process an incoming HID-IO command with direct access to the live `AudioEngine` so host
+    /// applications can stream arbitrary PCM audio clips/events via `0x0065` (`StreamStart`/`Chunk`/`Stop`/`Status`).
+    pub fn handle_with_audio<F: SettingsFlash>(
+        &mut self,
+        cmd_id: u16,
+        payload: &[u8],
+        reply: &mut [u8],
+        audio: Option<&mut kiibohd_audio::AudioEngine>,
+        journal: Option<&mut SettingsJournal<F>>,
+    ) -> (usize, HostAction) {
         match cmd_id {
             0x0060 => self.handle_capabilities(payload, reply),
             0x0061 => self.handle_health(payload, reply),
             0x0062 => self.handle_settings(payload, reply, journal),
             0x0063 => self.handle_telemetry_ctrl(payload, reply),
-            0x0065 => self.handle_audio(payload, reply),
+            0x0065 => self.handle_audio(payload, reply, audio),
             0x0016 => {
                 reply[0] = 0;
                 reply[1] = 0;
@@ -420,7 +448,13 @@ impl KeystoneHostState {
         (3, HostAction::None)
     }
 
-    fn handle_audio(&mut self, payload: &[u8], reply: &mut [u8]) -> (usize, HostAction) {
+    fn handle_audio(
+        &mut self,
+        payload: &[u8],
+        reply: &mut [u8],
+        audio: Option<&mut kiibohd_audio::AudioEngine>,
+    ) -> (usize, HostAction) {
+        use kiibohd_audio::{AudioStreamError, AudioStreamFormat};
         if payload.len() < 2 || payload[0] != PROTOCOL_VERSION {
             reply[0] = Status::UnsupportedVersion as u8;
             return (1, HostAction::None);
@@ -430,14 +464,14 @@ impl KeystoneHostState {
             return (1, HostAction::None);
         }
         match payload[1] {
-            0x01 => {
+            audio_subcmd::GET_STATE => {
                 reply[0] = Status::Ok as u8;
                 reply[1] = self.active.audio_muted as u8;
                 reply[2] = self.active.audio_volume;
                 reply[3] = self.active.audio_preset;
                 (4, HostAction::None)
             }
-            0x02 if payload.len() >= 5 => {
+            audio_subcmd::SET_CONFIG if payload.len() >= 5 => {
                 if payload[4] > 4 {
                     reply[0] = Status::OutOfRange as u8;
                     return (1, HostAction::None);
@@ -451,13 +485,79 @@ impl KeystoneHostState {
                 reply[0] = Status::Ok as u8;
                 (1, HostAction::ApplySettings)
             }
-            0x03 if payload.len() >= 3 => {
+            audio_subcmd::PREVIEW if payload.len() >= 3 => {
                 if payload[2] > 4 {
                     reply[0] = Status::OutOfRange as u8;
                     return (1, HostAction::None);
                 }
                 reply[0] = Status::Ok as u8;
                 (1, HostAction::PreviewAudio { preset: payload[2] })
+            }
+            audio_subcmd::STREAM_START if payload.len() >= 6 => {
+                let Some(eng) = audio else {
+                    reply[0] = Status::NotSupported as u8;
+                    return (1, HostAction::None);
+                };
+                let rate = u16::from_le_bytes([payload[2], payload[3]]);
+                let Some(fmt) = AudioStreamFormat::from_u8(payload[4]) else {
+                    reply[0] = Status::InvalidParameter as u8;
+                    return (1, HostAction::None);
+                };
+                match eng.start_host_stream(rate, fmt, payload[5]) {
+                    Ok(()) => reply[0] = Status::Ok as u8,
+                    Err(AudioStreamError::UnsupportedSampleRate) => {
+                        reply[0] = Status::OutOfRange as u8;
+                    }
+                    Err(AudioStreamError::Suspended) => {
+                        reply[0] = Status::Busy as u8;
+                    }
+                }
+                (1, HostAction::None)
+            }
+            audio_subcmd::STREAM_CHUNK if payload.len() > 2 => {
+                let Some(eng) = audio else {
+                    reply[0] = Status::NotSupported as u8;
+                    return (1, HostAction::None);
+                };
+                if !eng.host_stream_status().active {
+                    reply[0] = Status::InvalidSession as u8;
+                    return (1, HostAction::None);
+                }
+                let data = &payload[2..];
+                if data.len() > MAX_AUDIO_STREAM_CHUNK_BYTES {
+                    reply[0] = Status::OutOfRange as u8;
+                    return (1, HostAction::None);
+                }
+                let accepted = eng.push_host_audio(data) as u16;
+                let free = eng.host_stream_status().free_bytes;
+                reply[0] = Status::Ok as u8;
+                reply[1..3].copy_from_slice(&accepted.to_le_bytes());
+                reply[3..5].copy_from_slice(&free.to_le_bytes());
+                (5, HostAction::None)
+            }
+            audio_subcmd::STREAM_STOP => {
+                let Some(eng) = audio else {
+                    reply[0] = Status::NotSupported as u8;
+                    return (1, HostAction::None);
+                };
+                eng.stop_host_stream();
+                reply[0] = Status::Ok as u8;
+                (1, HostAction::None)
+            }
+            audio_subcmd::STREAM_STATUS => {
+                let Some(eng) = audio else {
+                    reply[0] = Status::NotSupported as u8;
+                    return (1, HostAction::None);
+                };
+                let st = eng.host_stream_status();
+                reply[0] = Status::Ok as u8;
+                reply[1] = st.active as u8;
+                reply[2..4].copy_from_slice(&st.sample_rate_hz.to_le_bytes());
+                reply[4] = st.format as u8;
+                reply[5] = st.gain;
+                reply[6..8].copy_from_slice(&st.queued_bytes.to_le_bytes());
+                reply[8..10].copy_from_slice(&st.free_bytes.to_le_bytes());
+                (10, HostAction::None)
             }
             _ => {
                 reply[0] = Status::InvalidParameter as u8;
@@ -558,9 +658,78 @@ mod tests {
         // Exact golden vector from spec/keystone-protocol.md
         let expected: [u8; 24] = [
             0x00, 0x01, 0x01, 0x01, 0x00, 0x02, 0x01, 0x00, 0x73, 0x00, 0xa0, 0x0f, 0x28, 0x00,
-            0x0c, 0x04, 0xff, 0x01, 0x00, 0x00, 0x26, 0x00, 0x00, 0x00,
+            0x0c, 0x04, 0xff, 0x03, 0x00, 0x00, 0x26, 0x00, 0x00, 0x00,
         ];
         assert_eq!(&reply[..24], &expected);
+    }
+
+    #[test]
+    fn host_audio_stream_commands_drive_audio_engine_and_report_status() {
+        let mut state = KeystoneHostState::new(
+            KeystoneVariant::Fullsize,
+            PhysicalLayout::Ansi,
+            RuntimeKind::Rmk,
+            true,
+            KeystoneSettings::factory_default(),
+            0,
+        );
+        let mut audio = kiibohd_audio::AudioEngine::default();
+        let mut reply = [0u8; 64];
+
+        // Chunk before StreamStart -> InvalidSession
+        let (n, _) = state.handle_with_audio::<RamFlash>(
+            0x0065,
+            &[1, audio_subcmd::STREAM_CHUNK, 128, 220],
+            &mut reply,
+            Some(&mut audio),
+            None,
+        );
+        assert_eq!((n, reply[0]), (1, Status::InvalidSession as u8));
+
+        // Start 11.025 kHz unsigned 8-bit stream
+        let rate = 11_025u16.to_le_bytes();
+        let (n, _) = state.handle_with_audio::<RamFlash>(
+            0x0065,
+            &[1, audio_subcmd::STREAM_START, rate[0], rate[1], 1, 200],
+            &mut reply,
+            Some(&mut audio),
+            None,
+        );
+        assert_eq!((n, reply[0]), (1, Status::Ok as u8));
+
+        // Push 32 bytes of PCM audio
+        let mut pkt = [0u8; 34];
+        pkt[0] = 1;
+        pkt[1] = audio_subcmd::STREAM_CHUNK;
+        pkt[2..].fill(210);
+        let (n, _) =
+            state.handle_with_audio::<RamFlash>(0x0065, &pkt, &mut reply, Some(&mut audio), None);
+        assert_eq!((n, reply[0]), (5, Status::Ok as u8));
+        assert_eq!(u16::from_le_bytes([reply[1], reply[2]]), 32);
+
+        // Query status & render live DAC output
+        let (n, _) = state.handle_with_audio::<RamFlash>(
+            0x0065,
+            &[1, audio_subcmd::STREAM_STATUS],
+            &mut reply,
+            Some(&mut audio),
+            None,
+        );
+        assert_eq!((n, reply[0], reply[1]), (10, Status::Ok as u8, 1));
+        assert_eq!(u16::from_le_bytes([reply[6], reply[7]]), 32);
+        let mut dac_buf = [0u16; 128];
+        assert!(audio.render_block(&mut dac_buf));
+
+        // Stop stream cleanly
+        let (n, _) = state.handle_with_audio::<RamFlash>(
+            0x0065,
+            &[1, audio_subcmd::STREAM_STOP],
+            &mut reply,
+            Some(&mut audio),
+            None,
+        );
+        assert_eq!((n, reply[0]), (1, Status::Ok as u8));
+        assert!(!audio.host_stream_status().active);
     }
 
     #[test]

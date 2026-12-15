@@ -18,9 +18,13 @@ for the HID-IO movie protocol (`0x0070 MovieCapabilities`, `0x0071 MovieSession`
 - **Automatic restoration:** On explicit `0x0071 Stop`, idle timeout (`250 ms..30 s`),
   USB Suspend, disconnect, or DFU entry, firmware terminates the session and restores
   normal board lighting automatically.
-- **Shared `no_std` compositor:** [`common/keystone-core/src/movie.rs`](../common/keystone-core/src/movie.rs)
-  implements the reusable state machine, RGB8→BGR hardware channel mapping, and BT.601
-  RGB8→Mono8 luminance conversion.
+- **Shared `no_std` compositor (`kiibohd-movie` in `kiibohd-core`):**
+  Provides the reusable `MovieCompositor` (`RgbMatrix`, `ZoneRgb`, `MonoMatrix`,
+  `GlobalDimming`), the `St7565LcdCompositor` (`MonoLcd` 128×32 / 256×32 1-bit
+  page-packed GDDRAM with 2×2 Bayer dithering), and `KeyboardMovieTarget`
+  capability profiles for every Input Club and Hexgears backlit/LCD keyboard.
+  Keystone-specific IS31FL3743B adapters live in
+  [`common/keystone-core/src/movie.rs`](../common/keystone-core/src/movie.rs).
 
 ## Maintained Backlit Firmware Targets
 
@@ -29,12 +33,13 @@ for the HID-IO movie protocol (`0x0070 MovieCapabilities`, `0x0071 MovieSession`
 | **Keystone Fullsize** | RMK | ATSAM4S8B | 2× IS31FL3743B SPI (`RgbMatrix`, `[B,G,R]`) | `Rgb8` | 115 keys (+ `LED2`/`LED3` preserved) | N/A | Implemented (`MovieCompositor`) | Host unit tests + SAM4S Xplained Pro silicon (`0x0070..0x0073`); physical Keystone LED check pending |
 | **Keystone TKL** | RMK | ATSAM4S8B | 2× IS31FL3743B SPI (`RgbMatrix`, `[B,G,R]`) | `Rgb8` | 94 keys (+ `LED2`/`LED3` preserved) | N/A | Implemented (`MovieCompositor`) | Host unit tests + firmware cross-build; physical Keystone LED check pending |
 | **Keystone Fullsize / TKL** | RTIC | ATSAM4S8B | 2× IS31FL3743B SPI (`RgbMatrix`, `[B,G,R]`) | `Rgb8` | 115 / 94 keys (+ `LED2`/`LED3` preserved) | Supported (`issi_spi.rs`) | Shared compositor ready (`keystone-core::movie`) | Cross-builds green; RTIC `kiibohd-hid-io` v0.1.8 wire hookup follows `hid-io-protocol` release |
-| **Input Club Kira** | RTIC / RMK | ATSAM4S8B | 2× IS31FL3733 I2C (`RgbMatrix` + underglow) | `Rgb8` | 99 keys + 20 underglow | Supported (RTIC) | Compositor-ready (`RgbMatrix`) | Planned rollout via shared `keystone-core::movie` |
-| **Hexgears Gemini Dusk/Dawn** | RTIC / RMK | ATSAM4S8B | 2× IS31FL3733 I2C (`RgbMatrix` + underglow) | `Rgb8` | 87 keys + 32 underglow | Supported (RTIC) | Compositor-ready (`RgbMatrix`) | Planned rollout via shared `keystone-core::movie` |
-| **Input Club K-Type** | RTIC / RMK | MK20DX256 | 2× IS31FL3733 I2C (`RgbMatrix` + underglow) | `Rgb8` | 87 keys + 32 underglow | Supported (RTIC) | Compositor-ready (`RgbMatrix`) | Planned rollout (MK20 target) |
-| **Input Club WhiteFox** | RTIC / RMK | MK20DX256 | IS31FL3731 I2C (`MonoMatrix`) | `Mono8` | 68 keys | Supported (RTIC) | Compositor-ready (`MonoMatrix` BT.601 luma) | Planned rollout (MK20 target) |
-| **Infinity 60% LED** | RTIC / RMK | MK20DX256 | IS31FL3731 I2C (`MonoMatrix`) | `Mono8` | 61 keys | Supported (RTIC) | Compositor-ready (`MonoMatrix` BT.601 luma) | Planned rollout (MK20 target) |
-| **Infinity ErgoDox** | RTIC / RMK | MK20DX256 | ST7565 LCD backlight (`GlobalDimming`) | `Mono8` | 3 channels (R/G/B or global luma) | N/A | Compositor-ready (`GlobalDimming`) | Planned rollout (MK20 target) |
+| **Input Club Kira** | RTIC / RMK | ATSAM4S8B | 2× IS31FL3733 I2C (`RgbMatrix` + underglow) | `Rgb8` | 99 keys + 26 underglow (125) | Supported (RTIC) | `kiibohd-movie` (`KeyboardMovieTarget::Kira`) | Core crate profile & tests passing; firmware wire-up ready |
+| **Hexgears Gemini Dusk/Dawn** | RTIC / RMK | ATSAM4S8B | 2× IS31FL3733 I2C (`RgbMatrix` + underglow) | `Rgb8` | 87 keys + 32 underglow (119) | Supported (RTIC) | `kiibohd-movie` (`KeyboardMovieTarget::HexgearsGemini`) | Core crate profile & tests passing; firmware wire-up ready |
+| **Input Club K-Type** | RTIC / RMK | MK20DX256 | 2× IS31FL3733 I2C (`RgbMatrix` + underglow) | `Rgb8` | 87 keys + 32 underglow (119) | Supported (RTIC) | `kiibohd-movie` (`KeyboardMovieTarget::KType`) | Core crate profile & tests passing (MK20 target) |
+| **Input Club WhiteFox** | RTIC / RMK | MK20DX256 | IS31FL3731 I2C (`MonoMatrix`) | `Mono8` | 68 keys | Supported (RTIC) | `kiibohd-movie` (`KeyboardMovieTarget::WhiteFox`) | Core crate profile & tests passing (MK20 target) |
+| **Infinity 60% LED** | RTIC / RMK | MK20DX256 | IS31FL3731 I2C (`MonoMatrix`) | `Mono8` | 61 keys | Supported (RTIC) | `kiibohd-movie` (`KeyboardMovieTarget::Infinity60Led`) | Core crate profile & tests passing (MK20 target) |
+| **Infinity ErgoDox (Switch LEDs)** | RTIC / RMK | MK20DX256 | IS31FL3731 I2C (`MonoMatrix`) | `Mono8` | 38 keys / half | N/A | `kiibohd-movie` (`KeyboardMovieTarget::InfinityErgoDoxBacklight`) | Core crate profile & tests passing (MK20 target) |
+| **Infinity ErgoDox (ST7565R LCDs)** | RTIC / RMK | MK20DX256 | ST7565R SPI (`MonoLcd`) + RGB LCD backlight (`ZoneRgb`) | `Mono1BitPage` (5) / `Rgb8` | 128×32 (512 B) / half or 256×32 (1024 B) dual + 1 RGB zone | N/A | `kiibohd-movie` (`St7565LcdCompositor` + `InfinityErgoDoxLcd*`) | Core crate page compositor & 2×2 Bayer dithering tested |
 
 ## Host Movie Player
 

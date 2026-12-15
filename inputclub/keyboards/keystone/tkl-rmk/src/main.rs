@@ -5,11 +5,8 @@
 compile_error!("Use --no-default-features --features sram-qualification for the SRAM image.");
 
 mod keymap;
-use atsam4_hal::pac as sam4_pac;
 #[path = "../../../../../common/sam4s_mpu.rs"]
 mod mpu;
-#[path = "../../../../../common/sam4_dacc.rs"]
-mod sam4_dacc;
 #[path = "../../../../../common/sam4-rmk/sam4_usb.rs"]
 mod sam4_usb;
 
@@ -36,9 +33,9 @@ use embedded_hal::digital::{InputPin, OutputPin};
 use embedded_hal_02::watchdog::Watchdog as _;
 use keymap::LAYERS;
 use keystone_core::{
-    audio::{AudioConfig, AudioEngine, AudioPreset},
+    audio::{AudioConfig, AudioEngine, AudioPreset, sam4_dacc::Sam4DaccAudio},
     board_map::{KeystoneVariant, PhysicalLayout},
-    movie::{MovieCapabilities, MovieCompositor},
+    movie::{MovieCompositor, keystone_capabilities, render_keystone_movie},
     protocol::HostAction,
     settings::{KeystoneSettings, SLOT_BYTES, SettingsError, SettingsFlash},
 };
@@ -115,7 +112,7 @@ impl BoardState {
                 locks: 0,
                 active_layer: 0,
             },
-            movie: MovieCompositor::new(MovieCapabilities::for_keystone(KeystoneVariant::Tkl)),
+            movie: MovieCompositor::new(keystone_capabilities(KeystoneVariant::Tkl)),
             settings: KeystoneSettings::factory_default(),
             settings_generation: 0,
             audio: AudioEngine::new(AudioConfig {
@@ -286,7 +283,7 @@ async fn main(_spawner: Spawner) {
 
     let mck_hz = get_master_clock_frequency().raw();
     let cycles_per_us = mck_hz / 1_000_000;
-    let mut dacc = sam4_dacc::Sam4DaccAudio::new();
+    let mut dacc = Sam4DaccAudio::new();
     dacc.init(mck_hz);
     let strobes = StrobeBank::new(
         [
@@ -542,7 +539,14 @@ async fn run_hid_io(
             Either::First(Ok(length)) => {
                 let now_ms = Instant::now().as_millis() as u32;
                 let outcome = board(|s| {
-                    hidio.respond::<NoopFlash>(&request[..length], now_ms, &mut s.movie, None)
+                    let s = &mut *s;
+                    hidio.respond::<NoopFlash>(
+                        &request[..length],
+                        now_ms,
+                        &mut s.movie,
+                        Some(&mut s.audio),
+                        None,
+                    )
                 });
                 match outcome.action {
                     HostAction::ApplySettings => {
@@ -749,7 +753,7 @@ async fn capture_board_events() -> ! {
 
 async fn run_board(
     issi: &mut Is31fl3743bSpi,
-    dacc: &mut sam4_dacc::Sam4DaccAudio,
+    dacc: &mut Sam4DaccAudio,
     mut led_shutdown: impl OutputPin,
     keymap: &KeyMap<'_>,
     watchdog: &mut Watchdog,
@@ -806,7 +810,7 @@ async fn run_board(
                     s.movie.tick(now_ms);
                     if s.movie.is_active() {
                         let mut chips = [[0u8; 198]; 2];
-                        s.movie.render_keystone(KeystoneVariant::Tkl, &mut chips);
+                        render_keystone_movie(&s.movie, KeystoneVariant::Tkl, &mut chips);
                         lighting.overlay_indicators(&mut chips);
                         chips
                     } else {

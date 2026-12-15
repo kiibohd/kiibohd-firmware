@@ -14,7 +14,7 @@ firmware = [
     "dep:atsam4-hal", "dep:cortex-m", "dep:cortex-m-rt", "dep:defmt",
     "dep:defmt-rtt", "dep:embassy-executor", "dep:embassy-sync", "dep:embassy-time",
     "dep:embassy-usb", "dep:embedded-hal", "dep:embedded-hal-02", "dep:fugit", "dep:paste", "dep:panic-probe",
-    "dep:rmk", "dep:static_cell", "keystone-core/defmt",
+    "dep:rmk", "dep:static_cell", "keystone-core/defmt", "keystone-core/sam4s-dacc",
 ]
 sram-qualification = ["firmware"]
 flash-storage = ["firmware", "rmk/storage", "rmk/defmt"]

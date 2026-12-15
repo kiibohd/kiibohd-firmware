@@ -7,7 +7,8 @@
 
 #![no_std]
 
-pub mod audio;
+pub use kiibohd_audio as audio;
+
 pub mod board_map;
 pub mod diagnostics;
 pub mod movie;

@@ -8,15 +8,12 @@
 #![no_std]
 #![no_main]
 
-use kiibohd_atsam4s::hal::pac as sam4_pac;
 #[path = "../../../../../common/sam4s_mpu.rs"]
 mod mpu;
-#[path = "../../../../../common/sam4_dacc.rs"]
-mod sam4_dacc;
 
 use crate::constants::*;
 use keystone_core::{
-    audio::AudioEngine,
+    audio::{AudioEngine, sam4_dacc::Sam4DaccAudio},
     board_map::{INDICATOR_BOTTOM_LED3, INDICATOR_TOP_LED2, PhysicalLayout},
 };
 use keystonetkl::{Pins, kll};
@@ -81,7 +78,7 @@ mod app {
     struct Shared {
         adc: Option<kiibohd_atsam4s::hall_effect::AdcTransfer<ADC_BUF_SIZE>>,
         audio: AudioEngine,
-        dacc: sam4_dacc::Sam4DaccAudio,
+        dacc: Sam4DaccAudio,
         hidio_intf: kiibohd_atsam4s::HidioCommandInterface,
         issi: kiibohd_atsam4s::issi_spi::Is31fl3743bAtsam4Dma<
             ISSI_DRIVER_CHIPS,
@@ -289,7 +286,7 @@ mod app {
         );
 
         // Initialize SAM4S DACC (PB13) + TC0 Ch2 at 44.1 kHz (muted by default).
-        let mut dacc = sam4_dacc::Sam4DaccAudio::new();
+        let mut dacc = Sam4DaccAudio::new();
         dacc.init(MCU_FREQ);
         let audio = AudioEngine::default();
 
