@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Deterministic CI tests for tools/keystone_movie_player.py."""
+"""Deterministic CI tests for tools/movie_player.py."""
 
 import unittest
 
-import keystone_movie_player as mp
+import movie_player as mp
 
 
-class TestKeystoneMoviePlayer(unittest.TestCase):
+class TestMoviePlayer(unittest.TestCase):
     def test_all_three_demo_scenes_stream_and_cleanup_cleanly(self):
         for scene in ("connection-check", "comet", "two-zone-pulse"):
             clip = mp.load_demo_scene(scene)

@@ -10,8 +10,8 @@ on:
       - 'inputclub/keyboards/keystone/**'
       - 'tools/qualify_keystone.py'
       - 'tools/test_qualify_keystone.py'
-      - 'tools/keystone_movie_player.py'
-      - 'tools/test_keystone_movie_player.py'
+      - 'tools/movie_player.py'
+      - 'tools/test_movie_player.py'
       - '.github/workflows/keystone.yml'
   pull_request:
     paths:
@@ -22,8 +22,8 @@ on:
       - 'inputclub/keyboards/keystone/**'
       - 'tools/qualify_keystone.py'
       - 'tools/test_qualify_keystone.py'
-      - 'tools/keystone_movie_player.py'
-      - 'tools/test_keystone_movie_player.py'
+      - 'tools/movie_player.py'
+      - 'tools/test_movie_player.py'
       - '.github/workflows/keystone.yml'
 
 permissions:
@@ -63,7 +63,7 @@ jobs:
       - name: Run Python qualification and movie player tests
         run: |
           PYTHONPATH=tools python3 -m unittest discover -s tools -p 'test_qualify_*.py' -v
-          PYTHONPATH=tools python3 -m unittest discover -s tools -p 'test_keystone_movie_*.py' -v
+          PYTHONPATH=tools python3 -m unittest discover -s tools -p 'test_movie_player.py' -v
 
   firmware-builds:
     name: Firmware Cross-Builds & Size Budgets

@@ -43,16 +43,17 @@ for the HID-IO movie protocol (`0x0070 MovieCapabilities`, `0x0071 MovieSession`
 
 ## Host Movie Player
 
-Use [`tools/keystone_movie_player.py`](../tools/keystone_movie_player.py) to play
+Use [`tools/movie_player.py`](../tools/movie_player.py) to play
 deterministic demo scenes from `tools/rgb_movie_demos/preview.py` or local video files
-(via `ffmpeg`) over HID-IO:
+(via `ffmpeg`) over HID-IO on any supported RGB, monochrome backlight, or LCD keyboard:
 
 ```sh
 # Simulated verification (no hardware required)
-python3 tools/keystone_movie_player.py --scene connection-check --simulate
-python3 tools/keystone_movie_player.py --scene comet --simulate --topology mono
-python3 tools/keystone_movie_player.py --scene two-zone-pulse --simulate
+python3 tools/movie_player.py --scene connection-check --simulate
+python3 tools/movie_player.py --scene comet --simulate --topology mono
+python3 tools/movie_player.py --scene comet --simulate --topology lcd
+python3 tools/movie_player.py --scene two-zone-pulse --simulate
 
 # Live USB HID-IO device (Linux hidraw)
-python3 tools/keystone_movie_player.py --scene comet --hidraw /dev/hidraw12 --brightness 180
+python3 tools/movie_player.py --scene comet --hidraw /dev/hidraw12 --brightness 180
 ```

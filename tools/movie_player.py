@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Cross-platform HID-IO backlit movie player for Keystone and maintained Kiibohd boards.
+"""Cross-platform HID-IO backlit & LCD movie player for Kiibohd keyboards.
 
-Streams logical RGB or monochrome frames using the versioned HID-IO movie commands:
+Streams logical RGB, monochrome backlight, or monochrome LCD (with optional per-frame
+RGB backlight) frames using the versioned HID-IO movie commands:
   - 0x0070 MovieCapabilities
   - 0x0071 MovieSession (Start / Stop / Heartbeat)
   - 0x0072 MovieChunk
@@ -164,7 +165,7 @@ class HidrawTransport(MovieTransport):
 
 
 class SimulatedMovieTransport(MovieTransport):
-    """In-memory movie device matching firmware `keystone_core::movie::MovieCompositor`."""
+    """In-memory movie device matching `kiibohd_movie` compositors."""
 
     def __init__(
         self,
