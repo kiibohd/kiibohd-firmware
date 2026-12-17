@@ -584,9 +584,12 @@ pub fn hidio_send_irq(
     hidio_intf: &mut HidioCommandInterface,
     manu_test_data: &mut heapless::Vec<u8, { kiibohd_hid_io::MESSAGE_LEN - 4 }>,
 ) {
-    // If manufacturing test is enabled, buffer is ready, send accumulated data
-    if manu_test_data[0] == 1
-        && hidio_intf.interface().manufacturing_config.hall_level_check
+    // Only send and reset once adc_irq marks the accumulated buffer ready (`[0] == 1`).
+    if manu_test_data.len() < 2 || manu_test_data[0] != 1 {
+        return;
+    }
+    let next_strobe = manu_test_data[1];
+    if hidio_intf.interface().manufacturing_config.hall_level_check
         && hidio_intf
             .h0051_manufacturingres(h0051::Cmd {
                 command: h0051::Command::HallEffectSensorTest,
@@ -600,7 +603,8 @@ pub fn hidio_send_irq(
         defmt::warn!("Buffer full, failed to send hall level check data");
     }
 
-    // Clear manufacturing test data
+    // Reset buffer header while preserving the next strobe index for adc_irq.
     manu_test_data.clear();
     let _ = manu_test_data.push(0);
+    let _ = manu_test_data.push(next_strobe);
 }

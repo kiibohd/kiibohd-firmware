@@ -12,7 +12,7 @@ use const_env::env_item;
 pub const CSIZE: usize = 22; // Number of columns
 pub const RSIZE: usize = 6; // Number of rows
 pub const MSIZE: usize = RSIZE * CSIZE; // Total matrix size
-                                        // Size of ADC buffer per strobe
+// Size of ADC buffer per strobe
 pub const ADC_BUF_SIZE: usize = kiibohd_atsam4s::constants::ADC_SAMPLES * 2 * RSIZE;
 
 // Remap lookup

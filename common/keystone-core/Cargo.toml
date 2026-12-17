@@ -1,17 +1,23 @@
 [package]
 name = "keystone-core"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 license = "MIT OR Apache-2.0"
-description = "Shared no_std board maps, crash-safe settings journal, audio renderer, movie compositor, and HID-IO protocol logic for Keystone RTIC and RMK firmware"
-
-# Standalone workspace so host unit tests and both RTIC/RMK firmware trees can reuse it cleanly.
-[workspace]
+description = "Shared no_std board maps, crash-safe settings journal, and HID-IO protocol adapters for Keystone RTIC and RMK firmware"
 
 [features]
 default = []
-defmt = ["dep:defmt"]
+defmt = [
+    "dep:defmt",
+    "kiibohd-audio/defmt",
+    "kiibohd-diagnostics/defmt",
+    "kiibohd-movie/defmt",
+]
+sam4s-dacc = ["kiibohd-audio/sam4s-dacc"]
 
 [dependencies]
 defmt = { version = "1", optional = true }
 heapless = "0.7"
+kiibohd-audio = { git = "https://github.com/kiibohd/kiibohd-core", rev = "27a439071e20835666f658372199f78d73e6b751" }
+kiibohd-diagnostics = { git = "https://github.com/kiibohd/kiibohd-core", rev = "27a439071e20835666f658372199f78d73e6b751" }
+kiibohd-movie = { git = "https://github.com/kiibohd/kiibohd-core", rev = "27a439071e20835666f658372199f78d73e6b751" }

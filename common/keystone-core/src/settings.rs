@@ -247,20 +247,20 @@ impl<F: SettingsFlash> SettingsJournal<F> {
         for slot in 0..2 {
             let mut raw = [0xFFu8; SLOT_BYTES];
             self.flash.read_slot(slot, &mut raw)?;
-            if let Ok((gen, settings)) = parse_slot(&raw) {
+            if let Ok((generation, settings)) = parse_slot(&raw) {
                 let newer = match &best {
                     None => true,
-                    Some((_, prev_gen, _)) => gen.wrapping_sub(*prev_gen) < (u32::MAX / 2),
+                    Some((_, prev_gen, _)) => generation.wrapping_sub(*prev_gen) < (u32::MAX / 2),
                 };
                 if newer {
-                    best = Some((slot, gen, settings));
+                    best = Some((slot, generation, settings));
                 }
             }
         }
         match best {
-            Some((slot, gen, settings)) => {
+            Some((slot, generation, settings)) => {
                 self.active_slot = Some(slot);
-                self.generation = gen;
+                self.generation = generation;
                 Ok(settings)
             }
             None => {
@@ -324,7 +324,7 @@ fn parse_slot(raw: &[u8; SLOT_BYTES]) -> Result<(u32, KeystoneSettings), Setting
     if raw[HEADER_SIZE + MAX_PAYLOAD_BYTES..SLOT_BYTES] != COMMIT_MARKER {
         return Err(SettingsError::Corrupt);
     }
-    let gen = u32::from_le_bytes([raw[10], raw[11], raw[12], raw[13]]);
+    let generation = u32::from_le_bytes([raw[10], raw[11], raw[12], raw[13]]);
     let payload_len = u16::from_le_bytes([raw[14], raw[15]]) as usize;
     if payload_len > MAX_PAYLOAD_BYTES {
         return Err(SettingsError::Corrupt);
@@ -335,7 +335,7 @@ fn parse_slot(raw: &[u8; SLOT_BYTES]) -> Result<(u32, KeystoneSettings), Setting
         return Err(SettingsError::Corrupt);
     }
     let settings = KeystoneSettings::decode(&raw[HEADER_SIZE..HEADER_SIZE + payload_len])?;
-    Ok((gen, settings))
+    Ok((generation, settings))
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "common/atsam4s",
+    "common/keystone-core",
     "common/xtask",
     "hexgears/gemini",
     "inputclub/keyboards/keystone/tkl",
